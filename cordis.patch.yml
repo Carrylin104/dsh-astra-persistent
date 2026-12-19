@@ -1,0 +1,25 @@
+# DeepSeek Harness (DSH) bundle patch for dsh-astra-persistent
+# Install via:
+#   dsh plugin --profile web add dsh-astra-persistent
+# Or from GitHub:
+#   dsh plugin --profile web add github:Carrylin104/dsh-astra-persistent
+# Or test directly via:
+#   npx @deepseek-ai/dsh@latest web --patch ./cordis.patch.yml
+
+- insert:
+    - id: persistent-mode
+      name: dsh-astra-persistent
+      config:
+        defaultDurationMinutes: 60
+        maxDurationMinutes: 1440
+        maxTurns: 40
+        wrapUpLeadMinutes: 10
+        wrapUpLeadRatio: 0.15
+        requireSelfAudit: true
+        cooldownMs: 3000
+        maxConsecutiveErrors: 5
+        maxStagnantTurns: 3
+        baseRetryDelayMs: 5000
+        maxRetryDelayMs: 120000
+        resumeOnStartup: false
+        enableBrowserNotifications: true
