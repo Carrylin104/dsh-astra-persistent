@@ -209,12 +209,140 @@ declare class PersistentClientStore {
     private emit;
 }
 
+/**
+ * GPT-6.3 Astra style Liquid Metaball + Cosmic Starfield Slider.
+ *
+ * Recreates the signature interaction:
+ * - Blue pill slider with discrete stops (model reasoning efforts or duration budgets)
+ * - Pulling right across the gap stretches a liquid white SVG metaball bridge into the `∞` orb
+ * - Track shifts into an aurora blue->violet gradient with drifting starfield particles
+ * - Holding at `∞` (~550ms) latches into deep cosmic nebula Persistent Mode
+ * - Dragging left out of `∞` stretches the liquid bridge back out to disengage cleanly
+ * - Quick-click on `∞` or stop dots and keyboard arrows also work seamlessly
+ */
+interface AstraSliderStop {
+    readonly id: string;
+    readonly label: string;
+}
+type AstraSliderPhase = 'normal' | 'approaching' | 'holding' | 'persistent' | 'detaching';
+interface AstraCosmicSliderProps {
+    readonly stops: readonly AstraSliderStop[];
+    readonly selectedIndex: number;
+    readonly persistentActive: boolean;
+    readonly disabled?: boolean;
+    readonly orbAriaEnable: string;
+    readonly orbAriaDisable: string;
+    readonly onSelectStop: (index: number) => void;
+    readonly onEngagePersistent: () => void;
+    readonly onDisengagePersistent: (targetIndex: number) => void;
+    readonly onVisualChange?: (state: {
+        phase: AstraSliderPhase;
+        previewIndex: number;
+        holdProgress: number;
+    }) => void;
+}
+declare function AstraCosmicSlider({ stops, selectedIndex, persistentActive, disabled, orbAriaEnable, orbAriaDisable, onSelectStop, onEngagePersistent, onDisengagePersistent, onVisualChange, }: AstraCosmicSliderProps): react.JSX.Element;
+
+/**
+ * Universal mainstream model & reasoning-effort adapter for DSH's client
+ * `modelDirectories` service.
+ *
+ * Works across all models configured in DSH (OpenAI GPT-6.3/6.2/6.1/6/5.x,
+ * Claude 5.5/5/4.x, DeepSeek V4.1/V4/R1, Gemini 4/3.x, Qwen 4/3.x, Kimi K3/K2,
+ * GLM 5.x, xAI Grok 4.x, MiniMax M4/M3, StepFun, Ant Ling/Ring, Doubao, Hunyuan,
+ * Mistral, local OpenAI-compatible servers, etc.).
+ *
+ * Gracefully degrades to budget-stop mode when `modelDirectories` is unavailable
+ * or the active model exposes no reasoning-effort tiers.
+ */
+
+interface ModelEffortOption {
+    readonly id: string;
+    readonly label: string;
+}
+interface ModelCatalogChoice {
+    readonly providerId: string;
+    readonly providerName: string;
+    readonly modelId: string;
+    readonly modelName: string;
+    readonly efforts: readonly ModelEffortOption[];
+    readonly defaultEffort?: string;
+}
+interface SessionModelSnapshot {
+    readonly available: boolean;
+    readonly loading: boolean;
+    readonly current: {
+        readonly provider: string;
+        readonly model: string;
+        readonly reasoningEffort?: string;
+    } | null;
+    readonly activeChoice: ModelCatalogChoice | null;
+    readonly choices: readonly ModelCatalogChoice[];
+}
+interface SessionModelBridge {
+    getSnapshot(): SessionModelSnapshot;
+    subscribe(listener: () => void): () => void;
+    load(): void;
+    select(selection: {
+        provider: string;
+        model: string;
+        reasoningEffort?: string;
+    }): Promise<boolean>;
+}
+declare function formatEffortLabel(effortId: string, locale: PersistentLocale, rawLabel?: string): string;
+declare function inferMainstreamEfforts(modelId: string, locale: PersistentLocale): {
+    efforts: ModelEffortOption[];
+    defaultEffort?: string;
+} | null;
+/**
+ * Raw shape returned by DSH's `modelDirectories.directoryFor(sessionId).store`.
+ * Typed structurally so the client works cleanly across DSH 0.2.x and 0.3.x
+ * without coupling to private runtime internals.
+ */
+interface RawModelDirectoryStore {
+    getSnapshot(): {
+        current?: {
+            provider: string;
+            model: string;
+            reasoningEffort?: string;
+        } | null;
+        groups?: readonly {
+            id: string;
+            name?: string;
+            models?: readonly {
+                id: string;
+                name?: string;
+                reasoning?: {
+                    efforts?: readonly {
+                        id: string;
+                        label?: string;
+                    }[];
+                    defaultEffort?: string;
+                } | null;
+            }[];
+        }[];
+        status?: string;
+    };
+    subscribe(listener: () => void): () => void;
+}
+interface RawModelDirectory {
+    readonly store: RawModelDirectoryStore;
+    load(): Promise<unknown>;
+    select(selection: {
+        provider: string;
+        model: string;
+        reasoningEffort?: string;
+    }): Promise<unknown>;
+}
+declare function createSessionModelBridge(directory: RawModelDirectory | null | undefined, available: boolean, getLocale: () => PersistentLocale): SessionModelBridge;
+
 interface PersistentTogglePillProps {
     readonly sessionId: string;
     readonly store: PersistentClientStore;
     readonly locale: PersistentLocale;
+    readonly modelBridge?: SessionModelBridge;
 }
-declare function PersistentTogglePill({ sessionId, store, locale, }: PersistentTogglePillProps): react.JSX.Element;
+declare function PersistentTogglePill({ sessionId, store, locale, modelBridge, }: PersistentTogglePillProps): react.JSX.Element;
 
 interface PersistentStatusDockProps {
     readonly sessionId: string;
@@ -234,12 +362,16 @@ declare function PersistentSettingsSection({ store, locale }: PersistentSettings
 /**
  * Browser client entry (`dsh-astra-persistent/client`).
  * Registers UI components into DSH's typed slot system:
- * - `conversation.input.right` -> GPT-6.3a style `∞ Persistent` toggle pill
+ * - `conversation.input.right` -> GPT-6.3 Astra style `∞` toggle pill + cosmic metaball slider
  * - `conversation.input.dock`  -> Live countdown, phase, checkpoints & controls dock
  * - `settings.section` + `settings.section.icon` -> Settings & active sessions panel
+ *
+ * Optionally attaches to DSH's `modelDirectories` service so the GPT-6.3 Astra
+ * slider reads & switches reasoning effort across all mainstream models
+ * configured in DSH, while cleanly falling back when `modelDirectories` is absent.
  */
 
 declare const inject: readonly ["slots"];
 declare function apply(ctx: Context): void;
 
-export { PersistentClientStore, PersistentSettingsSection, PersistentStatusDock, PersistentTogglePill, apply, inject };
+export { AstraCosmicSlider, PersistentClientStore, PersistentSettingsSection, PersistentStatusDock, PersistentTogglePill, apply, createSessionModelBridge, formatEffortLabel, inferMainstreamEfforts, inject };

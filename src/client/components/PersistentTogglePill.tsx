@@ -1,9 +1,26 @@
 /**
- * GPT-6.3 Astra inspired `∞ Persistent` toggle pill & portal configuration popover.
+ * GPT-6.3 Astra style `∞ Persistent` toggle pill & cosmic metaball popover.
  * Mounted into `conversation.input.right`.
+ *
+ * Unifies:
+ * - Mainstream model reasoning effort slider (reads & switches real DSH session
+ *   models & efforts across OpenAI, Claude, DeepSeek, Gemini, Qwen, Kimi, GLM,
+ *   Grok, etc. via `modelDirectories`, with budget-preset fallback)
+ * - Signature liquid white metaball drag-and-hold `∞` Persistent Mode trigger
+ * - Inline model switcher (`<Model Name> ›`)
+ * - Collapsible budget / max turns / Self-Audit tuning drawer (`⚡`) & active
+ *   controls (Pause / Resume / +30m / Stop)
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { createPortal } from 'react-dom';
 import {
   DURATION_PRESETS_MINUTES,
@@ -12,45 +29,89 @@ import {
 } from '../../shared/duration.ts';
 import { translate, type PersistentLocale } from '../../shared/i18n.ts';
 import { isActivePersistentStatus } from '../../shared/types.ts';
+import type { SessionModelBridge } from '../model-efforts.ts';
 import {
   useLiveNow,
   usePersistentConfig,
   usePersistentSession,
   type PersistentClientStore,
 } from '../store.ts';
+import {
+  AstraCosmicSlider,
+  type AstraSliderPhase,
+  type AstraSliderStop,
+} from './AstraCosmicSlider.tsx';
 
 export interface PersistentTogglePillProps {
   readonly sessionId: string;
   readonly store: PersistentClientStore;
   readonly locale: PersistentLocale;
+  readonly modelBridge?: SessionModelBridge;
 }
+
+const FALLBACK_MODEL_SNAPSHOT = {
+  available: false,
+  loading: false,
+  current: null,
+  activeChoice: null,
+  choices: [],
+} as const;
 
 export function PersistentTogglePill({
   sessionId,
   store,
   locale,
+  modelBridge,
 }: PersistentTogglePillProps) {
   const state = usePersistentSession(store, sessionId);
   const config = usePersistentConfig(store);
   const isRunning = state.status === 'running' || state.status === 'recovering';
   const now = useLiveNow(store, isRunning);
 
+  const modelSnap = useSyncExternalStore(
+    useCallback(
+      (listener: () => void) => (modelBridge ? modelBridge.subscribe(listener) : () => {}),
+      [modelBridge],
+    ),
+    () => (modelBridge ? modelBridge.getSnapshot() : FALLBACK_MODEL_SNAPSHOT),
+    () => (modelBridge ? modelBridge.getSnapshot() : FALLBACK_MODEL_SNAPSHOT),
+  );
+
   const [open, setOpen] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<'none' | 'tune' | 'models'>('none');
   const [durationMinutes, setDurationMinutes] = useState<number>(config.defaultDurationMinutes);
   const [maxTurns, setMaxTurns] = useState<number>(config.maxTurns);
   const [requireSelfAudit, setRequireSelfAudit] = useState<boolean>(config.requireSelfAudit);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const [coords, setCoords] = useState<{ bottom: number; left: number }>({ bottom: 64, left: 16 });
+
+  const [sliderVisual, setSliderVisual] = useState<{
+    phase: AstraSliderPhase;
+    previewIndex: number;
+    holdProgress: number;
+  }>({
+    phase: 'normal',
+    previewIndex: 1,
+    holdProgress: 0,
+  });
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
-  const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
-    translate(locale, key, params);
+  const t = useCallback(
+    (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
+      translate(locale, key, params),
+    [locale],
+  );
 
+  // Load model catalog when popover opens
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setDrawerMode('none');
+      return;
+    }
+    modelBridge?.load();
     if (state.status === 'inactive') {
       setDurationMinutes(config.defaultDurationMinutes);
       setMaxTurns(config.maxTurns);
@@ -61,18 +122,16 @@ export function PersistentTogglePill({
       setRequireSelfAudit(state.requireSelfAudit);
     }
     setError(null);
-  }, [open, state.status, state.budgetMs, state.maxTurns, state.requireSelfAudit, config]);
+  }, [open, modelBridge, state.status, state.budgetMs, state.maxTurns, state.requireSelfAudit, config]);
 
   useLayoutEffect(() => {
     if (!open || !triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const popWidth = 320;
-    const popHeight = 320;
+    const popWidth = 312;
     const left = Math.max(12, Math.min(window.innerWidth - popWidth - 12, rect.right - popWidth));
-    const preferredTop = rect.top - popHeight - 8;
-    const top = preferredTop >= 12 ? preferredTop : Math.min(window.innerHeight - popHeight - 12, rect.bottom + 8);
-    setCoords({ top: Math.max(12, top), left });
-  }, [open]);
+    const bottom = Math.max(12, window.innerHeight - rect.top + 10);
+    setCoords({ bottom, left });
+  }, [open, drawerMode]);
 
   useEffect(() => {
     if (!open) return;
@@ -99,6 +158,203 @@ export function PersistentTogglePill({
     ? Math.max(0, state.deadlineAt - effectiveNow)
     : state.budgetMs;
 
+  // Build slider stops: prefer real model reasoning efforts when available;
+  // otherwise seamlessly use duration budget presets so every model gets the slider.
+  const activeChoice = modelSnap.activeChoice;
+  const hasModelEfforts = Boolean(modelSnap.available && activeChoice && activeChoice.efforts.length >= 2);
+
+  const budgetPresets = useMemo(
+    () => DURATION_PRESETS_MINUTES.filter(m => m <= config.maxDurationMinutes),
+    [config.maxDurationMinutes],
+  );
+
+  const sliderStops: readonly AstraSliderStop[] = useMemo(() => {
+    if (hasModelEfforts && activeChoice) {
+      return activeChoice.efforts.map(e => ({ id: e.id, label: e.label }));
+    }
+    return budgetPresets.map(m => ({ id: String(m), label: formatPresetMinutes(m) }));
+  }, [hasModelEfforts, activeChoice, budgetPresets]);
+
+  const selectedStopIndex = useMemo(() => {
+    if (hasModelEfforts && activeChoice) {
+      const currentEffort = modelSnap.current?.reasoningEffort ?? activeChoice.defaultEffort;
+      if (currentEffort) {
+        const idx = activeChoice.efforts.findIndex(e => e.id === currentEffort);
+        if (idx >= 0) return idx;
+      }
+      return Math.min(1, Math.max(0, activeChoice.efforts.length - 1));
+    }
+    let bestIdx = 0;
+    let bestDiff = Infinity;
+    budgetPresets.forEach((m, idx) => {
+      const diff = Math.abs(m - durationMinutes);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestIdx = idx;
+      }
+    });
+    return bestIdx;
+  }, [hasModelEfforts, activeChoice, modelSnap.current?.reasoningEffort, budgetPresets, durationMinutes]);
+
+  const runAction = useCallback(async (fn: () => Promise<unknown>, closeAfter = false): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      if (closeAfter) setOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const handleSelectStop = useCallback((index: number) => {
+    if (hasModelEfforts && activeChoice && modelBridge) {
+      const effort = activeChoice.efforts[index];
+      if (!effort) return;
+      void runAction(async () => {
+        await modelBridge.select({
+          provider: activeChoice.providerId,
+          model: activeChoice.modelId,
+          reasoningEffort: effort.id,
+        });
+      });
+      return;
+    }
+    const mins = budgetPresets[index];
+    if (mins !== undefined) {
+      setDurationMinutes(mins);
+    }
+  }, [hasModelEfforts, activeChoice, modelBridge, budgetPresets, runAction]);
+
+  const handleEngagePersistent = useCallback(() => {
+    void runAction(async () => {
+      // If current model effort is explicitly 'off', elevate to highest effort so Persistent Mode reasons deeply
+      if (hasModelEfforts && activeChoice && modelBridge) {
+        const currentEffort = modelSnap.current?.reasoningEffort;
+        if (currentEffort === 'off' || currentEffort === 'none') {
+          const topEffort = activeChoice.efforts[activeChoice.efforts.length - 1];
+          if (topEffort && topEffort.id !== currentEffort) {
+            await modelBridge.select({
+              provider: activeChoice.providerId,
+              model: activeChoice.modelId,
+              reasoningEffort: topEffort.id,
+            });
+          }
+        }
+      }
+      await store.arm(sessionId, { durationMinutes, maxTurns, requireSelfAudit });
+    });
+  }, [
+    hasModelEfforts,
+    activeChoice,
+    modelBridge,
+    modelSnap.current?.reasoningEffort,
+    store,
+    sessionId,
+    durationMinutes,
+    maxTurns,
+    requireSelfAudit,
+    runAction,
+  ]);
+
+  const handleDisengagePersistent = useCallback((targetIndex: number) => {
+    void runAction(async () => {
+      if (state.status === 'armed') {
+        await store.dismiss(sessionId);
+      } else if (active) {
+        await store.stop(sessionId, true);
+      }
+      if (hasModelEfforts && activeChoice && modelBridge) {
+        const effort = activeChoice.efforts[targetIndex];
+        if (effort) {
+          await modelBridge.select({
+            provider: activeChoice.providerId,
+            model: activeChoice.modelId,
+            reasoningEffort: effort.id,
+          });
+        }
+      } else {
+        const mins = budgetPresets[targetIndex];
+        if (mins !== undefined) setDurationMinutes(mins);
+      }
+    });
+  }, [
+    state.status,
+    active,
+    store,
+    sessionId,
+    hasModelEfforts,
+    activeChoice,
+    modelBridge,
+    budgetPresets,
+    runAction,
+  ]);
+
+  const handleResetOrExtend = () => {
+    if (active && state.status !== 'armed') {
+      void runAction(() => store.extend(sessionId, { addMinutes: 30 }));
+    } else {
+      setDurationMinutes(config.defaultDurationMinutes);
+      setMaxTurns(config.maxTurns);
+      setRequireSelfAudit(config.requireSelfAudit);
+      if (hasModelEfforts && activeChoice && activeChoice.defaultEffort && modelBridge) {
+        void runAction(() =>
+          modelBridge.select({
+            provider: activeChoice.providerId,
+            model: activeChoice.modelId,
+            reasoningEffort: activeChoice.defaultEffort,
+          }),
+        );
+      }
+    }
+  };
+
+  // Dynamic header copy following the GPT-6.3 Astra video choreography
+  const isPersistentVisual =
+    sliderVisual.phase === 'persistent'
+    || sliderVisual.phase === 'holding'
+    || sliderVisual.phase === 'approaching'
+    || sliderVisual.phase === 'detaching';
+
+  const headerTitle = (() => {
+    if (isPersistentVisual) {
+      return t('astra.persistent');
+    }
+    const stop = sliderStops[sliderVisual.previewIndex] ?? sliderStops[selectedStopIndex];
+    return stop?.label ?? t('brand.name');
+  })();
+
+  const headerSubtitle = (() => {
+    if (sliderVisual.phase === 'holding') {
+      return { text: t('astra.holdToEnable'), clickable: false, tone: 'hold' as const };
+    }
+    if (sliderVisual.phase === 'approaching' || sliderVisual.phase === 'detaching') {
+      return { text: t('astra.quotaWarning'), clickable: false, tone: 'warn' as const };
+    }
+    if (activeChoice) {
+      const budgetSuffix = active
+        ? isRunning
+          ? ` · ${formatDurationMs(remainingMs, { showSeconds: remainingMs < 120_000 })}`
+          : ` · ${formatPresetMinutes(Math.round(state.budgetMs / 60_000))}`
+        : '';
+      return {
+        text: `${activeChoice.modelName}${budgetSuffix}`,
+        clickable: modelSnap.choices.length > 0,
+        tone: 'default' as const,
+      };
+    }
+    return {
+      text: t('astra.budgetSubtitle', {
+        budget: formatPresetMinutes(durationMinutes),
+        turns: maxTurns,
+      }),
+      clickable: true,
+      tone: 'default' as const,
+    };
+  })();
+
   const pillClass = [
     'dsh-pm-pill',
     state.status === 'paused_need_input' || state.phase === 'wrapping_up'
@@ -123,54 +379,228 @@ export function PersistentTogglePill({
     return '';
   })();
 
-  const runAction = async (fn: () => Promise<unknown>, closeAfter = false): Promise<void> => {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-      if (closeAfter) setOpen(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
+  const groupedChoices = useMemo(() => {
+    const map = new Map<string, { providerName: string; items: typeof modelSnap.choices[number][] }>();
+    for (const c of modelSnap.choices) {
+      const bucket = map.get(c.providerId) ?? { providerName: c.providerName, items: [] };
+      bucket.items.push(c);
+      map.set(c.providerId, bucket);
     }
-  };
+    return [...map.entries()];
+  }, [modelSnap.choices]);
 
   const popoverNode = open && typeof document !== 'undefined'
     ? createPortal(
         <div
           ref={popoverRef}
-          className="dsh-pm-popover"
-          style={{ top: coords.top, left: coords.left }}
+          className={`dsh-astra-card${isPersistentVisual ? ' dsh-astra-card--cosmic' : ''}`}
+          style={{ bottom: coords.bottom, left: coords.left }}
           role="dialog"
           aria-label={t('popover.title')}
           data-persistent-popover
         >
-          <div className="dsh-pm-popover-head">
-            <span className="dsh-pm-popover-title">
-              <span className="dsh-pm-infinity" aria-hidden>∞</span>
-              {t('popover.title')}
-            </span>
+          {/* Top 3-Column Astra Header */}
+          <div className="dsh-astra-header">
             <button
               type="button"
-              className="dsh-pm-btn dsh-pm-btn--sm"
-              onClick={() => setOpen(false)}
-              aria-label={t('dock.dismiss')}
+              className={`dsh-astra-icon-btn${drawerMode === 'tune' ? ' dsh-astra-icon-btn--active' : ''}`}
+              title={t('astra.tuneTooltip')}
+              aria-label={t('astra.tuneTooltip')}
+              aria-expanded={drawerMode === 'tune'}
+              data-persistent-tune-btn
+              onClick={() => setDrawerMode(m => (m === 'tune' ? 'none' : 'tune'))}
             >
-              ✕
+              {/* Crisp lightning icon matching video left corner */}
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden>
+                <path
+                  d="M13 2.5L4.5 13.5h6.5l-1 8L19.5 10.5H13l0-8Z"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+
+            <div className="dsh-astra-title-stack">
+              <div
+                className={`dsh-astra-title${isPersistentVisual ? ' dsh-astra-title--violet' : ''}`}
+                data-persistent-header-title
+              >
+                {headerTitle}
+              </div>
+
+              {headerSubtitle.clickable ? (
+                <button
+                  type="button"
+                  className="dsh-astra-subtitle dsh-astra-subtitle--btn"
+                  data-persistent-subtitle
+                  onClick={() =>
+                    setDrawerMode(m =>
+                      activeChoice && modelSnap.choices.length > 0
+                        ? (m === 'models' ? 'none' : 'models')
+                        : (m === 'tune' ? 'none' : 'tune'),
+                    )
+                  }
+                >
+                  <span>{headerSubtitle.text}</span>
+                  <span className="dsh-astra-chevron" aria-hidden>›</span>
+                </button>
+              ) : (
+                <div
+                  className={`dsh-astra-subtitle${headerSubtitle.tone === 'hold' ? ' dsh-astra-subtitle--hold' : ''}${headerSubtitle.tone === 'warn' ? ' dsh-astra-subtitle--warn' : ''}`}
+                  data-persistent-subtitle
+                >
+                  {headerSubtitle.text}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="dsh-astra-icon-btn"
+              title={active && state.status !== 'armed' ? t('astra.extendTooltip') : t('astra.resetTooltip')}
+              aria-label={active && state.status !== 'armed' ? t('astra.extendTooltip') : t('astra.resetTooltip')}
+              disabled={busy}
+              onClick={handleResetOrExtend}
+            >
+              {/* Crisp circular reset/loop icon matching video right corner */}
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden>
+                <path
+                  d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 4v4.5h-4.5"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             </button>
           </div>
-          <p className="dsh-pm-popover-sub">{t('popover.subtitle')}</p>
 
-          {!active ? (
-            <>
-              <span className="dsh-pm-label">{t('popover.duration')}</span>
-              <div className="dsh-pm-presets">
-                {DURATION_PRESETS_MINUTES.filter(m => m <= config.maxDurationMinutes).map((minutes) => (
+          {/* Hero Liquid Metaball + Cosmic Starfield Slider */}
+          <div className="dsh-astra-slider-wrap">
+            <AstraCosmicSlider
+              stops={sliderStops}
+              selectedIndex={selectedStopIndex}
+              persistentActive={active}
+              disabled={busy}
+              orbAriaEnable={t('astra.orbAriaEnable')}
+              orbAriaDisable={t('astra.orbAriaDisable')}
+              onSelectStop={handleSelectStop}
+              onEngagePersistent={handleEngagePersistent}
+              onDisengagePersistent={handleDisengagePersistent}
+              onVisualChange={setSliderVisual}
+            />
+          </div>
+
+          {/* Running / Paused Quick Control Bar (compact, appears only when session is active & started) */}
+          {active && state.status !== 'armed' && (
+            <div className="dsh-astra-active-bar">
+              {state.status === 'running' || state.status === 'recovering' ? (
+                <button
+                  type="button"
+                  className="dsh-astra-chip-btn"
+                  disabled={busy}
+                  onClick={() => void runAction(() => store.pause(sessionId, false))}
+                >
+                  {t('popover.pauseBtn')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="dsh-astra-chip-btn dsh-astra-chip-btn--violet"
+                  disabled={busy}
+                  onClick={() => void runAction(() => store.resume(sessionId, true), true)}
+                >
+                  {t('popover.resumeBtn')}
+                </button>
+              )}
+              <button
+                type="button"
+                className="dsh-astra-chip-btn"
+                disabled={busy}
+                onClick={() => void runAction(() => store.extend(sessionId, { addMinutes: 30 }))}
+              >
+                {t('popover.extend30')}
+              </button>
+              <button
+                type="button"
+                className="dsh-astra-chip-btn"
+                disabled={busy}
+                onClick={() => void runAction(() => store.extend(sessionId, { addMinutes: 60 }))}
+              >
+                {t('popover.extend60')}
+              </button>
+              <button
+                type="button"
+                className="dsh-astra-chip-btn dsh-astra-chip-btn--danger"
+                disabled={busy}
+                onClick={() => void runAction(() => store.stop(sessionId, true), true)}
+              >
+                {t('popover.stopBtn')}
+              </button>
+            </div>
+          )}
+
+          {/* Collapsible Model Switcher Drawer (clicking `<Model Name> ›`) */}
+          {drawerMode === 'models' && (
+            <div className="dsh-astra-drawer" data-persistent-model-drawer>
+              <div className="dsh-astra-drawer-title">{t('astra.selectModel')}</div>
+              {groupedChoices.length === 0 ? (
+                <div className="dsh-astra-empty">{t('astra.noModels')}</div>
+              ) : (
+                <div className="dsh-astra-model-list">
+                  {groupedChoices.map(([providerId, group]) => (
+                    <div key={providerId} className="dsh-astra-model-group">
+                      <div className="dsh-astra-model-provider">{group.providerName}</div>
+                      {group.items.map((item) => {
+                        const isSelected =
+                          activeChoice?.providerId === item.providerId
+                          && activeChoice?.modelId === item.modelId;
+                        return (
+                          <button
+                            key={`${item.providerId}:${item.modelId}`}
+                            type="button"
+                            className={`dsh-astra-model-item${isSelected ? ' dsh-astra-model-item--selected' : ''}`}
+                            disabled={busy}
+                            onClick={() => {
+                              if (!modelBridge) return;
+                              void runAction(async () => {
+                                await modelBridge.select({
+                                  provider: item.providerId,
+                                  model: item.modelId,
+                                  reasoningEffort: item.defaultEffort ?? item.efforts[item.efforts.length - 1]?.id,
+                                });
+                                setDrawerMode('none');
+                              });
+                            }}
+                          >
+                            <span className="dsh-astra-model-name">{item.modelName}</span>
+                            {item.efforts.length > 0 && (
+                              <span className="dsh-astra-model-tiers">
+                                {item.efforts.length} {locale === 'zh' ? '档' : 'tiers'}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Collapsible Budget & Guardrails Drawer (clicking `⚡`) */}
+          {drawerMode === 'tune' && (
+            <div className="dsh-astra-drawer" data-persistent-tune-drawer>
+              <span className="dsh-astra-drawer-label">{t('popover.duration')}</span>
+              <div className="dsh-astra-presets">
+                {budgetPresets.map((minutes) => (
                   <button
                     key={minutes}
                     type="button"
-                    className={`dsh-pm-preset-btn${durationMinutes === minutes ? ' dsh-pm-preset-btn--selected' : ''}`}
+                    className={`dsh-astra-preset-btn${durationMinutes === minutes ? ' dsh-astra-preset-btn--selected' : ''}`}
                     onClick={() => setDurationMinutes(minutes)}
                   >
                     {formatPresetMinutes(minutes)}
@@ -178,11 +608,11 @@ export function PersistentTogglePill({
                 ))}
               </div>
 
-              <div className="dsh-pm-grid-2">
+              <div className="dsh-astra-grid-2">
                 <label>
-                  <span className="dsh-pm-label">{t('popover.customMinutes')}</span>
+                  <span className="dsh-astra-drawer-label">{t('popover.customMinutes')}</span>
                   <input
-                    className="dsh-pm-input"
+                    className="dsh-astra-input"
                     type="number"
                     min={1}
                     max={config.maxDurationMinutes}
@@ -191,9 +621,9 @@ export function PersistentTogglePill({
                   />
                 </label>
                 <label>
-                  <span className="dsh-pm-label">{t('popover.maxTurns')}</span>
+                  <span className="dsh-astra-drawer-label">{t('popover.maxTurns')}</span>
                   <input
-                    className="dsh-pm-input"
+                    className="dsh-astra-input"
                     type="number"
                     min={1}
                     max={500}
@@ -203,7 +633,7 @@ export function PersistentTogglePill({
                 </label>
               </div>
 
-              <label className="dsh-pm-checkbox-row">
+              <label className="dsh-astra-check">
                 <input
                   type="checkbox"
                   checked={requireSelfAudit}
@@ -211,90 +641,49 @@ export function PersistentTogglePill({
                 />
                 <span>
                   {t('popover.selfAudit')}
-                  <span className="dsh-pm-checkbox-hint">{t('popover.selfAuditHint')}</span>
+                  <span className="dsh-astra-check-hint">{t('popover.selfAuditHint')}</span>
                 </span>
               </label>
 
-              <div className="dsh-pm-btn-row">
+              {!active ? (
                 <button
                   type="button"
-                  className="dsh-pm-btn dsh-pm-btn--primary"
+                  className="dsh-astra-cta"
                   disabled={busy}
                   onClick={() => void runAction(
                     () => store.arm(sessionId, { durationMinutes, maxTurns, requireSelfAudit }),
-                    true,
+                    false,
                   )}
                 >
                   ∞ {t('popover.armBtn')}
                 </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="dsh-pm-btn-row" style={{ marginBottom: 10 }}>
-                {state.status === 'armed' ? (
+              ) : state.status === 'armed' ? (
+                <div className="dsh-astra-active-bar" style={{ marginTop: 4 }}>
                   <button
                     type="button"
-                    className="dsh-pm-btn dsh-pm-btn--danger"
+                    className="dsh-astra-chip-btn dsh-astra-chip-btn--violet"
                     style={{ flex: 1 }}
+                    disabled={busy}
+                    onClick={() => void runAction(
+                      () => store.arm(sessionId, { durationMinutes, maxTurns, requireSelfAudit }),
+                    )}
+                  >
+                    {t('settings.save')}
+                  </button>
+                  <button
+                    type="button"
+                    className="dsh-astra-chip-btn dsh-astra-chip-btn--danger"
                     disabled={busy}
                     onClick={() => void runAction(() => store.dismiss(sessionId), true)}
                   >
                     {t('popover.disarmBtn')}
                   </button>
-                ) : (
-                  <>
-                    {state.status === 'running' || state.status === 'recovering' ? (
-                      <button
-                        type="button"
-                        className="dsh-pm-btn"
-                        disabled={busy}
-                        onClick={() => void runAction(() => store.pause(sessionId, false))}
-                      >
-                        {t('popover.pauseBtn')}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="dsh-pm-btn dsh-pm-btn--primary"
-                        disabled={busy}
-                        onClick={() => void runAction(() => store.resume(sessionId, true), true)}
-                      >
-                        {t('popover.resumeBtn')}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="dsh-pm-btn"
-                      disabled={busy}
-                      onClick={() => void runAction(() => store.extend(sessionId, { addMinutes: 30 }))}
-                    >
-                      {t('popover.extend30')}
-                    </button>
-                    <button
-                      type="button"
-                      className="dsh-pm-btn"
-                      disabled={busy}
-                      onClick={() => void runAction(() => store.extend(sessionId, { addMinutes: 60 }))}
-                    >
-                      {t('popover.extend60')}
-                    </button>
-                    <button
-                      type="button"
-                      className="dsh-pm-btn dsh-pm-btn--danger"
-                      disabled={busy}
-                      onClick={() => void runAction(() => store.stop(sessionId, true), true)}
-                    >
-                      {t('popover.stopBtn')}
-                    </button>
-                  </>
-                )}
-              </div>
-            </>
+                </div>
+              ) : null}
+            </div>
           )}
 
           {error && <p className="dsh-pm-error" role="alert">{error}</p>}
-          <p className="dsh-pm-cost-note">{t('popover.costNotice')}</p>
         </div>,
         document.body,
       )

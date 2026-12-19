@@ -47,7 +47,7 @@ dsh plugin --profile web add github:Carrylin104/dsh-astra-persistent
 ### Option 3: Install from GitHub Release Tarball (`.tgz`)
 
 ```bash
-dsh plugin --profile web add https://github.com/Carrylin104/dsh-astra-persistent/releases/download/v0.1.0/dsh-astra-persistent-0.1.0.tgz
+dsh plugin --profile web add https://github.com/Carrylin104/dsh-astra-persistent/releases/download/v0.2.0/dsh-astra-persistent-0.2.0.tgz
 ```
 
 > **DSH Desktop users**: Install via `dshmarket` (after registry listing), or add the package / tarball URL / local `link:` entry into your Desktop profile (`~/.dsh/profiles/desktop/package.json`), then fully restart DeepSeek Harness Desktop.

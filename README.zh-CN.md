@@ -49,7 +49,7 @@ dsh plugin --profile web add github:Carrylin104/dsh-astra-persistent
 ### 方式三：通过 GitHub Release 离线包（`.tgz`）安装
 
 ```bash
-dsh plugin --profile web add https://github.com/Carrylin104/dsh-astra-persistent/releases/download/v0.1.0/dsh-astra-persistent-0.1.0.tgz
+dsh plugin --profile web add https://github.com/Carrylin104/dsh-astra-persistent/releases/download/v0.2.0/dsh-astra-persistent-0.2.0.tgz
 ```
 
 > **DSH 桌面端用户**：可在 `dshmarket` 上架后直接搜索安装，或将插件包 / Release `.tgz` 链接 / 本地 `link:` 路径加入桌面 profile（`~/.dsh/profiles/desktop/package.json` 的 `dependencies` 与 `dsh.profile.bundles`），完全退出并重启桌面端即可生效。

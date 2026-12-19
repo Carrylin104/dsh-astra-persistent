@@ -5,6 +5,18 @@ All notable changes to `dsh-astra-persistent` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-20
+
+### Added
+- **GPT-6.3 Astra Cosmic Metaball Slider UI (`AstraCosmicSlider`)**:
+  - Replaced the plain popover form with an authentic GPT-6.3 Astra dark obsidian glass popover card (`⚡`, dynamic blue→violet title + clickable `<Model Name> ›` subtitle, `↻` reset/extend).
+  - Liquid white SVG metaball filter (`feGaussianBlur` + `feColorMatrix`) fusing the draggable slider thumb and the `∞` orb across the track gap during pull-to-engage and pull-to-disengage gestures.
+  - Real-time animated starfield particle `<canvas>` transitioning from blue effort fill → aurora blue-violet warning (`使用额度消耗更快` / `Uses quota faster`) → 550ms hold-to-enable ring (`继续按住即可启用` / `Keep holding to enable`) → deep cosmic purple nebula when latched into `Persistent` mode.
+- **Universal Mainstream Model & Reasoning Effort Integration (`model-efforts.ts`)**:
+  - Connects optionally to DSH's `modelDirectories` service (`@deepseek-ai/dsh-client-ui-model-selection`) to read and switch the live session model and its supported reasoning effort tiers (`关闭 / 极低 / 轻度 / 中 / 高 / 极高 / 最高`) directly from the slider.
+  - Inline provider-grouped model switcher drawer (`<Model Name> ›`) and mainstream fallback profiles covering OpenAI GPT-6.3/6.2/6.1/6/5.x, Claude 5.5/5/4.x, DeepSeek V4.1/V4/R1, Gemini 4/3.x, Qwen 4/3.x, Kimi K3/K2, GLM 5.x, xAI Grok 4.x, MiniMax, StepFun, Ant Ring/Ling, Doubao, Hunyuan, and Mistral.
+  - Collapsible `⚡` tuning drawer retaining full access to time budget presets (`30m`–`24h`), custom minutes, max turns, and Self-Audit toggle.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

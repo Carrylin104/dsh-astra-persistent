@@ -1,6 +1,6 @@
 {
   "name": "dsh-astra-persistent",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "GPT-6.3 Astra style Persistent Mode plugin for DeepSeek Harness (DSH) — autonomous long-horizon agent loop with clock budget, checkpoints, self-audit finish gate, recovery guardrails, slash commands, and Web UI.",
   "author": {
     "name": "Carryli",
@@ -78,6 +78,7 @@
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-model-selection",
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-ui-session",
         "@deepseek-ai/dsh-client-ui-settings"
@@ -87,7 +88,7 @@
       "preferred": "npm",
       "npm": "dsh-astra-persistent",
       "git": "https://github.com/Carrylin104/dsh-astra-persistent.git",
-      "tarball": "https://github.com/Carrylin104/dsh-astra-persistent/releases/download/v0.1.0/dsh-astra-persistent-0.1.0.tgz"
+      "tarball": "https://github.com/Carrylin104/dsh-astra-persistent/releases/download/v0.2.0/dsh-astra-persistent-0.2.0.tgz"
     },
     "compatibility": {
       "dsh": ">=0.2.0-alpha.0",

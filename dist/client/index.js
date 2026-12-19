@@ -21,11 +21,15 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // src/client/index.tsx
 var client_exports = {};
 __export(client_exports, {
+  AstraCosmicSlider: () => AstraCosmicSlider,
   PersistentClientStore: () => PersistentClientStore,
   PersistentSettingsSection: () => PersistentSettingsSection,
   PersistentStatusDock: () => PersistentStatusDock,
   PersistentTogglePill: () => PersistentTogglePill,
   apply: () => apply,
+  createSessionModelBridge: () => createSessionModelBridge,
+  formatEffortLabel: () => formatEffortLabel,
+  inferMainstreamEfforts: () => inferMainstreamEfforts,
   inject: () => inject
 });
 module.exports = __toCommonJS(client_exports);
@@ -54,6 +58,25 @@ var MESSAGES = {
     "popover.extend30": "+30m",
     "popover.extend60": "+1h",
     "popover.costNotice": "\u63D0\u793A\uFF1A\u6301\u7EED\u6A21\u5F0F\u4F1A\u8FDE\u7EED\u591A\u8F6E\u6D88\u8017 Token\uFF0C\u5EFA\u8BAE\u660E\u786E\u76EE\u6807\u5E76\u5408\u7406\u8BBE\u5B9A\u9884\u7B97\u3002",
+    "astra.persistent": "Persistent",
+    "astra.quotaWarning": "\u4F7F\u7528\u989D\u5EA6\u6D88\u8017\u66F4\u5FEB",
+    "astra.holdToEnable": "\u7EE7\u7EED\u6309\u4F4F\u5373\u53EF\u542F\u7528",
+    "astra.dragToDisable": "\u5411\u5DE6\u62D6\u51FA \u221E \u5373\u53EF\u5173\u95ED\u6301\u7EED\u6A21\u5F0F",
+    "astra.budgetSubtitle": "\u6301\u7EED\u9884\u7B97 {budget} \xB7 \u6700\u591A {turns} \u8F6E",
+    "astra.selectModel": "\u5207\u6362\u6A21\u578B",
+    "astra.noModels": "\u6682\u65E0\u53EF\u5207\u6362\u6A21\u578B",
+    "astra.tuneTooltip": "\u8C03\u6574\u6301\u7EED\u6A21\u5F0F\u9884\u7B97\u3001\u8F6E\u6B21\u4E0E\u81EA\u68C0\u8BBE\u7F6E",
+    "astra.resetTooltip": "\u6062\u590D\u9ED8\u8BA4\u9884\u7B97",
+    "astra.extendTooltip": "\u5EF6\u957F 30 \u5206\u949F\u9884\u7B97",
+    "astra.orbAriaEnable": "\u62D6\u52A8\u81F3\u6B64\u6309\u4F4F\u6216\u70B9\u51FB\u4EE5\u542F\u7528\u6301\u7EED\u6A21\u5F0F",
+    "astra.orbAriaDisable": "\u6301\u7EED\u6A21\u5F0F\u5DF2\u542F\u7528\uFF0C\u5411\u5DE6\u62D6\u52A8\u6216\u70B9\u51FB\u4EE5\u5173\u95ED",
+    "effort.off": "\u5173\u95ED",
+    "effort.minimal": "\u6781\u4F4E",
+    "effort.low": "\u8F7B\u5EA6",
+    "effort.medium": "\u4E2D",
+    "effort.high": "\u9AD8",
+    "effort.xhigh": "\u6781\u9AD8",
+    "effort.max": "\u6700\u9AD8",
     "status.inactive": "\u672A\u5F00\u542F",
     "status.armed": "\u5DF2\u5F85\u547D \xB7 \u53D1\u9001\u9996\u6761\u6D88\u606F\u5373\u542F\u52A8",
     "status.running": "\u6301\u7EED\u653B\u575A\u4E2D",
@@ -127,6 +150,25 @@ var MESSAGES = {
     "popover.extend30": "+30m",
     "popover.extend60": "+1h",
     "popover.costNotice": "Note: Persistent mode executes autonomously across turns and increases token usage.",
+    "astra.persistent": "Persistent",
+    "astra.quotaWarning": "Uses quota faster",
+    "astra.holdToEnable": "Keep holding to enable",
+    "astra.dragToDisable": "Drag left out of \u221E to turn off",
+    "astra.budgetSubtitle": "Budget {budget} \xB7 up to {turns} turns",
+    "astra.selectModel": "Switch Model",
+    "astra.noModels": "No selectable models",
+    "astra.tuneTooltip": "Configure time budget, max turns & self-audit",
+    "astra.resetTooltip": "Reset default budget",
+    "astra.extendTooltip": "Extend budget by +30m",
+    "astra.orbAriaEnable": "Drag and hold or click to enable Persistent Mode",
+    "astra.orbAriaDisable": "Persistent Mode active \u2014 drag left or click to disable",
+    "effort.off": "Off",
+    "effort.minimal": "Minimal",
+    "effort.low": "Low",
+    "effort.medium": "Medium",
+    "effort.high": "High",
+    "effort.xhigh": "Extra High",
+    "effort.max": "Max",
     "status.inactive": "Off",
     "status.armed": "Armed \xB7 Send prompt to begin",
     "status.running": "Persistent",
@@ -1157,30 +1199,539 @@ function PersistentStatusDock({
 }
 
 // src/client/components/PersistentTogglePill.tsx
-var import_react4 = require("react");
+var import_react5 = require("react");
 var import_react_dom = require("react-dom");
+
+// src/client/components/AstraCosmicSlider.tsx
+var import_react4 = require("react");
 var import_jsx_runtime3 = require("react/jsx-runtime");
+var TOTAL_WIDTH = 280;
+var TRACK_WIDTH = 224;
+var ROW_HEIGHT = 44;
+var STOP_MIN_X = 22;
+var STOP_MAX_X = 202;
+var ORB_CENTER_X = 258;
+var ORB_RADIUS = 19.5;
+var THUMB_RADIUS = 18.5;
+var ENGAGE_ZONE_X = 208;
+var HOLD_THRESHOLD_X = 232;
+var HOLD_DURATION_MS = 550;
+function createStarfield(count) {
+  const tints = [
+    "255, 255, 255",
+    "236, 224, 255",
+    "210, 228, 255",
+    "246, 214, 255"
+  ];
+  const stars = [];
+  let seed = 1513922071;
+  const next = () => {
+    seed = Math.imul(seed, 1664525) + 1013904223 >>> 0;
+    return seed / 4294967295;
+  };
+  for (let i = 0; i < count; i++) {
+    stars.push({
+      x: next() * TRACK_WIDTH,
+      y: 4 + next() * (ROW_HEIGHT - 8),
+      r: 0.75 + next() * 1.45,
+      speed: 5 + next() * 14,
+      phase: next() * Math.PI * 2,
+      twinkleSpeed: 1.5 + next() * 3.2,
+      tint: tints[i % tints.length]
+    });
+  }
+  return stars;
+}
+function stopXAt(index, count) {
+  if (count <= 1) return STOP_MAX_X;
+  const clamped = Math.max(0, Math.min(count - 1, index));
+  return STOP_MIN_X + clamped / (count - 1) * (STOP_MAX_X - STOP_MIN_X);
+}
+function nearestStopIndex(x, count) {
+  if (count <= 1) return 0;
+  const ratio = Math.max(0, Math.min(1, (x - STOP_MIN_X) / (STOP_MAX_X - STOP_MIN_X)));
+  return Math.round(ratio * (count - 1));
+}
+function AstraCosmicSlider({
+  stops,
+  selectedIndex,
+  persistentActive,
+  disabled = false,
+  orbAriaEnable,
+  orbAriaDisable,
+  onSelectStop,
+  onEngagePersistent,
+  onDisengagePersistent,
+  onVisualChange
+}) {
+  const reactId = (0, import_react4.useId)();
+  const gooFilterId = (0, import_react4.useMemo)(
+    () => `dsh-pm-goo-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`,
+    [reactId]
+  );
+  const safeIndex = Math.max(0, Math.min(Math.max(0, stops.length - 1), selectedIndex));
+  const restingX = persistentActive ? ORB_CENTER_X : stopXAt(safeIndex, stops.length);
+  const [dragX, setDragX] = (0, import_react4.useState)(null);
+  const [holdProgress, setHoldProgress] = (0, import_react4.useState)(0);
+  const [justLatched, setJustLatched] = (0, import_react4.useState)(false);
+  const rootRef = (0, import_react4.useRef)(null);
+  const canvasRef = (0, import_react4.useRef)(null);
+  const starsRef = (0, import_react4.useRef)(null);
+  const dragMetaRef = (0, import_react4.useRef)(null);
+  const holdStartRef = (0, import_react4.useRef)(null);
+  const holdRafRef = (0, import_react4.useRef)(null);
+  const cancelHoldTimer = (0, import_react4.useCallback)(() => {
+    holdStartRef.current = null;
+    if (holdRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(holdRafRef.current);
+      holdRafRef.current = null;
+    }
+    setHoldProgress(0);
+  }, []);
+  (0, import_react4.useEffect)(() => () => cancelHoldTimer(), [cancelHoldTimer]);
+  (0, import_react4.useEffect)(() => {
+    if (!justLatched) return;
+    const t = setTimeout(() => setJustLatched(false), 450);
+    return () => clearTimeout(t);
+  }, [justLatched]);
+  const currentX = dragX !== null ? dragX : restingX;
+  const isDragging = dragX !== null;
+  const phase = (() => {
+    if (persistentActive) {
+      if (isDragging && currentX < HOLD_THRESHOLD_X) {
+        return currentX >= ENGAGE_ZONE_X ? "detaching" : "normal";
+      }
+      return "persistent";
+    }
+    if (isDragging) {
+      if (currentX >= HOLD_THRESHOLD_X) return "holding";
+      if (currentX >= ENGAGE_ZONE_X) return "approaching";
+    }
+    return "normal";
+  })();
+  const previewIndex = (0, import_react4.useMemo)(() => {
+    if (!isDragging) return safeIndex;
+    return nearestStopIndex(Math.min(currentX, STOP_MAX_X), stops.length);
+  }, [isDragging, currentX, safeIndex, stops.length]);
+  (0, import_react4.useEffect)(() => {
+    onVisualChange?.({ phase, previewIndex, holdProgress });
+  }, [phase, previewIndex, holdProgress, onVisualChange]);
+  const cosmicStrength = (() => {
+    if (phase === "persistent") return 1;
+    if (currentX <= STOP_MAX_X - 4) return 0;
+    return Math.max(0, Math.min(1, (currentX - (STOP_MAX_X - 4)) / (HOLD_THRESHOLD_X - (STOP_MAX_X - 4))));
+  })();
+  (0, import_react4.useEffect)(() => {
+    if (phase !== "holding" || persistentActive || disabled) {
+      if (holdStartRef.current !== null) cancelHoldTimer();
+      return;
+    }
+    if (holdStartRef.current !== null) return;
+    const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
+    holdStartRef.current = startedAt;
+    const tick = () => {
+      if (holdStartRef.current === null) return;
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const ratio = Math.min(1, (now - holdStartRef.current) / HOLD_DURATION_MS);
+      setHoldProgress(ratio);
+      if (ratio >= 1) {
+        holdStartRef.current = null;
+        holdRafRef.current = null;
+        if (dragMetaRef.current) {
+          dragMetaRef.current.latchedDuringDrag = true;
+        }
+        setDragX(null);
+        setJustLatched(true);
+        onEngagePersistent();
+        return;
+      }
+      if (typeof requestAnimationFrame === "function") {
+        holdRafRef.current = requestAnimationFrame(tick);
+      }
+    };
+    if (typeof requestAnimationFrame === "function") {
+      holdRafRef.current = requestAnimationFrame(tick);
+    }
+  }, [phase, persistentActive, disabled, cancelHoldTimer, onEngagePersistent]);
+  (0, import_react4.useEffect)(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || cosmicStrength <= 0.01) return;
+    if (typeof window === "undefined" || typeof requestAnimationFrame !== "function") return;
+    let ctx2d = null;
+    try {
+      ctx2d = canvas.getContext("2d");
+    } catch {
+      return;
+    }
+    if (!ctx2d) return;
+    if (!starsRef.current) {
+      starsRef.current = createStarfield(56);
+    }
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(TRACK_WIDTH * dpr);
+    canvas.height = Math.round(ROW_HEIGHT * dpr);
+    ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    let rafId = 0;
+    let lastTime = performance.now();
+    const draw = (now) => {
+      const dt = Math.min(0.05, (now - lastTime) / 1e3);
+      lastTime = now;
+      const stars = starsRef.current;
+      const speedBoost = phase === "holding" ? 2.1 : phase === "approaching" ? 1.55 : 1;
+      ctx2d.clearRect(0, 0, TRACK_WIDTH, ROW_HEIGHT);
+      for (const s of stars) {
+        s.x += s.speed * speedBoost * dt;
+        if (s.x > TRACK_WIDTH + 4) {
+          s.x = -4;
+        }
+        const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(now * 1e-3 * s.twinkleSpeed + s.phase));
+        const alpha = twinkle * cosmicStrength * (phase === "persistent" ? 0.92 : 0.98);
+        ctx2d.beginPath();
+        ctx2d.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx2d.fillStyle = `rgba(${s.tint}, ${alpha.toFixed(3)})`;
+        ctx2d.fill();
+      }
+      rafId = requestAnimationFrame(draw);
+    };
+    rafId = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(rafId);
+  }, [cosmicStrength > 0.01, phase]);
+  const clientXToLocalX = (clientX) => {
+    const el = rootRef.current;
+    if (!el) return restingX;
+    const rect = el.getBoundingClientRect();
+    const scale = rect.width > 0 ? TOTAL_WIDTH / rect.width : 1;
+    const raw = (clientX - rect.left) * scale;
+    return Math.max(STOP_MIN_X, Math.min(ORB_CENTER_X, raw));
+  };
+  const handlePointerDown = (e) => {
+    if (disabled || e.button !== 0) return;
+    const localX = clientXToLocalX(e.clientX);
+    const startedOnOrb = localX >= TRACK_WIDTH;
+    dragMetaRef.current = {
+      pointerId: e.pointerId,
+      startX: localX,
+      startClientX: e.clientX,
+      startTime: Date.now(),
+      startedPersistent: persistentActive,
+      startedOnOrb,
+      latchedDuringDrag: false
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+    }
+    if (startedOnOrb && !persistentActive) {
+      return;
+    }
+    setDragX(localX);
+  };
+  const handlePointerMove = (e) => {
+    const meta = dragMetaRef.current;
+    if (!meta || meta.pointerId !== e.pointerId || meta.latchedDuringDrag) return;
+    const localX = clientXToLocalX(e.clientX);
+    if (meta.startedOnOrb && !meta.startedPersistent && Math.abs(e.clientX - meta.startClientX) < 5) {
+      return;
+    }
+    setDragX(localX);
+  };
+  const finishDrag = (e) => {
+    const meta = dragMetaRef.current;
+    if (!meta || meta.pointerId !== e.pointerId) return;
+    dragMetaRef.current = null;
+    cancelHoldTimer();
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+    }
+    if (meta.latchedDuringDrag) {
+      setDragX(null);
+      return;
+    }
+    const endX = clientXToLocalX(e.clientX);
+    const movedPx = Math.abs(e.clientX - meta.startClientX);
+    const elapsed = Date.now() - meta.startTime;
+    const isTap = movedPx < 6 && elapsed < 350;
+    setDragX(null);
+    if (isTap && meta.startedOnOrb) {
+      if (meta.startedPersistent) {
+        onDisengagePersistent(safeIndex);
+      } else {
+        setJustLatched(true);
+        onEngagePersistent();
+      }
+      return;
+    }
+    if (meta.startedPersistent) {
+      if (endX < HOLD_THRESHOLD_X) {
+        const targetIdx = nearestStopIndex(Math.min(endX, STOP_MAX_X), stops.length);
+        onDisengagePersistent(targetIdx);
+      }
+      return;
+    }
+    if (endX >= ENGAGE_ZONE_X) {
+      onSelectStop(Math.max(0, stops.length - 1));
+      return;
+    }
+    const nextIdx = nearestStopIndex(endX, stops.length);
+    onSelectStop(nextIdx);
+  };
+  const handleSliderKeyDown = (e) => {
+    if (disabled) return;
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (persistentActive) return;
+      if (safeIndex < stops.length - 1) {
+        onSelectStop(safeIndex + 1);
+      } else {
+        setJustLatched(true);
+        onEngagePersistent();
+      }
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+      e.preventDefault();
+      if (persistentActive) {
+        onDisengagePersistent(Math.max(0, stops.length - 1));
+      } else if (safeIndex > 0) {
+        onSelectStop(safeIndex - 1);
+      }
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      if (persistentActive) onDisengagePersistent(0);
+      else onSelectStop(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      if (!persistentActive) {
+        setJustLatched(true);
+        onEngagePersistent();
+      }
+    }
+  };
+  const handleOrbButtonClick = () => {
+    if (disabled) return;
+    if (persistentActive) {
+      onDisengagePersistent(safeIndex);
+    } else {
+      setJustLatched(true);
+      onEngagePersistent();
+    }
+  };
+  const blueFillWidth = Math.max(ROW_HEIGHT, Math.min(TRACK_WIDTH, currentX + THUMB_RADIUS + 3));
+  const isOrbViolet = phase === "holding" || phase === "persistent";
+  const ringCircumference = 2 * Math.PI * 19.5;
+  const ringOffset = ringCircumference * (1 - holdProgress);
+  const bridgeProximity = Math.max(0, Math.min(1, 1 - Math.abs(currentX - 230) / 34));
+  const thumbRadius = phase === "persistent" && !isDragging ? ORB_RADIUS - 1 : THUMB_RADIUS;
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+    "div",
+    {
+      ref: rootRef,
+      className: `dsh-astra-slider-row${disabled ? " dsh-astra-slider-row--disabled" : ""}${justLatched ? " dsh-astra-slider-row--latched" : ""}`,
+      "data-persistent-slider": true,
+      "data-phase": phase,
+      role: "slider",
+      tabIndex: 0,
+      "aria-label": "Reasoning & Persistent Mode Slider",
+      "aria-valuemin": 0,
+      "aria-valuemax": stops.length,
+      "aria-valuenow": persistentActive ? stops.length : safeIndex,
+      "aria-valuetext": persistentActive ? "Persistent" : stops[safeIndex]?.label ?? "",
+      onPointerDown: handlePointerDown,
+      onPointerMove: handlePointerMove,
+      onPointerUp: finishDrag,
+      onPointerCancel: finishDrag,
+      onKeyDown: handleSliderKeyDown,
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-track", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            "div",
+            {
+              className: `dsh-astra-blue-fill${!isDragging ? " dsh-astra-smooth" : ""}`,
+              style: {
+                width: `${blueFillWidth / TRACK_WIDTH * 100}%`,
+                opacity: Math.max(0, 1 - cosmicStrength * 1.15)
+              }
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            "div",
+            {
+              className: `dsh-astra-cosmic-fill${phase === "persistent" ? " dsh-astra-cosmic-fill--latched" : ""}`,
+              style: { opacity: cosmicStrength }
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            "canvas",
+            {
+              ref: canvasRef,
+              className: "dsh-astra-stars",
+              width: TRACK_WIDTH,
+              height: ROW_HEIGHT,
+              style: { opacity: cosmicStrength },
+              "aria-hidden": true
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-dots", style: { opacity: Math.max(0, 1 - cosmicStrength * 1.4) }, children: stops.map((stop, idx) => {
+            const cx = stopXAt(idx, stops.length);
+            const filled = cx <= currentX + 2;
+            return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              "span",
+              {
+                className: `dsh-astra-dot${filled ? " dsh-astra-dot--filled" : ""}`,
+                style: { left: `${cx / TRACK_WIDTH * 100}%` },
+                title: stop.label,
+                "data-stop-id": stop.id
+              },
+              stop.id
+            );
+          }) })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+          "svg",
+          {
+            className: "dsh-astra-goo-svg",
+            viewBox: `0 0 ${TOTAL_WIDTH} ${ROW_HEIGHT}`,
+            "aria-hidden": true,
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("defs", { children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("filter", { id: gooFilterId, x: "-20%", y: "-50%", width: "140%", height: "200%", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("feGaussianBlur", { in: "SourceGraphic", stdDeviation: "6.2", result: "blur" }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                  "feColorMatrix",
+                  {
+                    in: "blur",
+                    mode: "matrix",
+                    values: "1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9",
+                    result: "goo"
+                  }
+                ),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("feComposite", { in: "SourceGraphic", in2: "goo", operator: "atop" })
+              ] }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("g", { filter: `url(#${gooFilterId})`, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("circle", { cx: ORB_CENTER_X, cy: ROW_HEIGHT / 2, r: ORB_RADIUS, fill: "#ffffff" }),
+                bridgeProximity > 0.05 && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                  "ellipse",
+                  {
+                    cx: (currentX + ORB_CENTER_X) / 2,
+                    cy: ROW_HEIGHT / 2,
+                    rx: 11 * bridgeProximity,
+                    ry: 9.5 * bridgeProximity,
+                    fill: "#ffffff"
+                  }
+                ),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                  "circle",
+                  {
+                    className: !isDragging ? "dsh-astra-thumb-smooth" : void 0,
+                    cx: currentX,
+                    cy: ROW_HEIGHT / 2,
+                    r: thumbRadius,
+                    fill: "#ffffff"
+                  }
+                )
+              ] })
+            ]
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: `dsh-astra-orb-hit${isOrbViolet ? " dsh-astra-orb-hit--violet" : ""}`,
+            "data-persistent-orb": true,
+            "aria-pressed": persistentActive,
+            "aria-label": persistentActive ? orbAriaDisable : orbAriaEnable,
+            title: persistentActive ? orbAriaDisable : orbAriaEnable,
+            onClick: (e) => {
+              if (e.detail === 0) handleOrbButtonClick();
+            },
+            children: [
+              holdProgress > 0.01 && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("svg", { className: "dsh-astra-hold-ring", viewBox: "0 0 44 44", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                "circle",
+                {
+                  cx: "22",
+                  cy: "22",
+                  r: "19.5",
+                  fill: "none",
+                  stroke: "#8b5cf6",
+                  strokeWidth: "2.5",
+                  strokeLinecap: "round",
+                  strokeDasharray: ringCircumference,
+                  strokeDashoffset: ringOffset,
+                  transform: "rotate(-90 22 22)"
+                }
+              ) }),
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("svg", { className: "dsh-astra-orb-icon", viewBox: "0 0 24 24", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                "path",
+                {
+                  d: "M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z",
+                  stroke: "currentColor",
+                  strokeWidth: "2.15",
+                  strokeLinecap: "round",
+                  strokeLinejoin: "round"
+                }
+              ) })
+            ]
+          }
+        )
+      ]
+    }
+  );
+}
+
+// src/client/components/PersistentTogglePill.tsx
+var import_jsx_runtime4 = require("react/jsx-runtime");
+var FALLBACK_MODEL_SNAPSHOT = {
+  available: false,
+  loading: false,
+  current: null,
+  activeChoice: null,
+  choices: []
+};
 function PersistentTogglePill({
   sessionId,
   store,
-  locale
+  locale,
+  modelBridge
 }) {
   const state = usePersistentSession(store, sessionId);
   const config = usePersistentConfig(store);
   const isRunning = state.status === "running" || state.status === "recovering";
   const now = useLiveNow(store, isRunning);
-  const [open, setOpen] = (0, import_react4.useState)(false);
-  const [durationMinutes, setDurationMinutes] = (0, import_react4.useState)(config.defaultDurationMinutes);
-  const [maxTurns, setMaxTurns] = (0, import_react4.useState)(config.maxTurns);
-  const [requireSelfAudit, setRequireSelfAudit] = (0, import_react4.useState)(config.requireSelfAudit);
-  const [busy, setBusy] = (0, import_react4.useState)(false);
-  const [error, setError] = (0, import_react4.useState)(null);
-  const [coords, setCoords] = (0, import_react4.useState)({ top: 0, left: 0 });
-  const triggerRef = (0, import_react4.useRef)(null);
-  const popoverRef = (0, import_react4.useRef)(null);
-  const t = (key, params) => translate(locale, key, params);
-  (0, import_react4.useEffect)(() => {
-    if (!open) return;
+  const modelSnap = (0, import_react5.useSyncExternalStore)(
+    (0, import_react5.useCallback)(
+      (listener) => modelBridge ? modelBridge.subscribe(listener) : () => {
+      },
+      [modelBridge]
+    ),
+    () => modelBridge ? modelBridge.getSnapshot() : FALLBACK_MODEL_SNAPSHOT,
+    () => modelBridge ? modelBridge.getSnapshot() : FALLBACK_MODEL_SNAPSHOT
+  );
+  const [open, setOpen] = (0, import_react5.useState)(false);
+  const [drawerMode, setDrawerMode] = (0, import_react5.useState)("none");
+  const [durationMinutes, setDurationMinutes] = (0, import_react5.useState)(config.defaultDurationMinutes);
+  const [maxTurns, setMaxTurns] = (0, import_react5.useState)(config.maxTurns);
+  const [requireSelfAudit, setRequireSelfAudit] = (0, import_react5.useState)(config.requireSelfAudit);
+  const [busy, setBusy] = (0, import_react5.useState)(false);
+  const [error, setError] = (0, import_react5.useState)(null);
+  const [coords, setCoords] = (0, import_react5.useState)({ bottom: 64, left: 16 });
+  const [sliderVisual, setSliderVisual] = (0, import_react5.useState)({
+    phase: "normal",
+    previewIndex: 1,
+    holdProgress: 0
+  });
+  const triggerRef = (0, import_react5.useRef)(null);
+  const popoverRef = (0, import_react5.useRef)(null);
+  const t = (0, import_react5.useCallback)(
+    (key, params) => translate(locale, key, params),
+    [locale]
+  );
+  (0, import_react5.useEffect)(() => {
+    if (!open) {
+      setDrawerMode("none");
+      return;
+    }
+    modelBridge?.load();
     if (state.status === "inactive") {
       setDurationMinutes(config.defaultDurationMinutes);
       setMaxTurns(config.maxTurns);
@@ -1191,18 +1742,16 @@ function PersistentTogglePill({
       setRequireSelfAudit(state.requireSelfAudit);
     }
     setError(null);
-  }, [open, state.status, state.budgetMs, state.maxTurns, state.requireSelfAudit, config]);
-  (0, import_react4.useLayoutEffect)(() => {
+  }, [open, modelBridge, state.status, state.budgetMs, state.maxTurns, state.requireSelfAudit, config]);
+  (0, import_react5.useLayoutEffect)(() => {
     if (!open || !triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const popWidth = 320;
-    const popHeight = 320;
+    const popWidth = 312;
     const left = Math.max(12, Math.min(window.innerWidth - popWidth - 12, rect.right - popWidth));
-    const preferredTop = rect.top - popHeight - 8;
-    const top = preferredTop >= 12 ? preferredTop : Math.min(window.innerHeight - popHeight - 12, rect.bottom + 8);
-    setCoords({ top: Math.max(12, top), left });
-  }, [open]);
-  (0, import_react4.useEffect)(() => {
+    const bottom = Math.max(12, window.innerHeight - rect.top + 10);
+    setCoords({ bottom, left });
+  }, [open, drawerMode]);
+  (0, import_react5.useEffect)(() => {
     if (!open) return;
     const onKeyDown = (e) => {
       if (e.key === "Escape") setOpen(false);
@@ -1223,6 +1772,179 @@ function PersistentTogglePill({
   const active = isActivePersistentStatus(state.status);
   const effectiveNow = state.pausedAt ?? now;
   const remainingMs = state.deadlineAt !== void 0 ? Math.max(0, state.deadlineAt - effectiveNow) : state.budgetMs;
+  const activeChoice = modelSnap.activeChoice;
+  const hasModelEfforts = Boolean(modelSnap.available && activeChoice && activeChoice.efforts.length >= 2);
+  const budgetPresets = (0, import_react5.useMemo)(
+    () => DURATION_PRESETS_MINUTES.filter((m) => m <= config.maxDurationMinutes),
+    [config.maxDurationMinutes]
+  );
+  const sliderStops = (0, import_react5.useMemo)(() => {
+    if (hasModelEfforts && activeChoice) {
+      return activeChoice.efforts.map((e) => ({ id: e.id, label: e.label }));
+    }
+    return budgetPresets.map((m) => ({ id: String(m), label: formatPresetMinutes(m) }));
+  }, [hasModelEfforts, activeChoice, budgetPresets]);
+  const selectedStopIndex = (0, import_react5.useMemo)(() => {
+    if (hasModelEfforts && activeChoice) {
+      const currentEffort = modelSnap.current?.reasoningEffort ?? activeChoice.defaultEffort;
+      if (currentEffort) {
+        const idx = activeChoice.efforts.findIndex((e) => e.id === currentEffort);
+        if (idx >= 0) return idx;
+      }
+      return Math.min(1, Math.max(0, activeChoice.efforts.length - 1));
+    }
+    let bestIdx = 0;
+    let bestDiff = Infinity;
+    budgetPresets.forEach((m, idx) => {
+      const diff = Math.abs(m - durationMinutes);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestIdx = idx;
+      }
+    });
+    return bestIdx;
+  }, [hasModelEfforts, activeChoice, modelSnap.current?.reasoningEffort, budgetPresets, durationMinutes]);
+  const runAction = (0, import_react5.useCallback)(async (fn, closeAfter = false) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      if (closeAfter) setOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  const handleSelectStop = (0, import_react5.useCallback)((index) => {
+    if (hasModelEfforts && activeChoice && modelBridge) {
+      const effort = activeChoice.efforts[index];
+      if (!effort) return;
+      void runAction(async () => {
+        await modelBridge.select({
+          provider: activeChoice.providerId,
+          model: activeChoice.modelId,
+          reasoningEffort: effort.id
+        });
+      });
+      return;
+    }
+    const mins = budgetPresets[index];
+    if (mins !== void 0) {
+      setDurationMinutes(mins);
+    }
+  }, [hasModelEfforts, activeChoice, modelBridge, budgetPresets, runAction]);
+  const handleEngagePersistent = (0, import_react5.useCallback)(() => {
+    void runAction(async () => {
+      if (hasModelEfforts && activeChoice && modelBridge) {
+        const currentEffort = modelSnap.current?.reasoningEffort;
+        if (currentEffort === "off" || currentEffort === "none") {
+          const topEffort = activeChoice.efforts[activeChoice.efforts.length - 1];
+          if (topEffort && topEffort.id !== currentEffort) {
+            await modelBridge.select({
+              provider: activeChoice.providerId,
+              model: activeChoice.modelId,
+              reasoningEffort: topEffort.id
+            });
+          }
+        }
+      }
+      await store.arm(sessionId, { durationMinutes, maxTurns, requireSelfAudit });
+    });
+  }, [
+    hasModelEfforts,
+    activeChoice,
+    modelBridge,
+    modelSnap.current?.reasoningEffort,
+    store,
+    sessionId,
+    durationMinutes,
+    maxTurns,
+    requireSelfAudit,
+    runAction
+  ]);
+  const handleDisengagePersistent = (0, import_react5.useCallback)((targetIndex) => {
+    void runAction(async () => {
+      if (state.status === "armed") {
+        await store.dismiss(sessionId);
+      } else if (active) {
+        await store.stop(sessionId, true);
+      }
+      if (hasModelEfforts && activeChoice && modelBridge) {
+        const effort = activeChoice.efforts[targetIndex];
+        if (effort) {
+          await modelBridge.select({
+            provider: activeChoice.providerId,
+            model: activeChoice.modelId,
+            reasoningEffort: effort.id
+          });
+        }
+      } else {
+        const mins = budgetPresets[targetIndex];
+        if (mins !== void 0) setDurationMinutes(mins);
+      }
+    });
+  }, [
+    state.status,
+    active,
+    store,
+    sessionId,
+    hasModelEfforts,
+    activeChoice,
+    modelBridge,
+    budgetPresets,
+    runAction
+  ]);
+  const handleResetOrExtend = () => {
+    if (active && state.status !== "armed") {
+      void runAction(() => store.extend(sessionId, { addMinutes: 30 }));
+    } else {
+      setDurationMinutes(config.defaultDurationMinutes);
+      setMaxTurns(config.maxTurns);
+      setRequireSelfAudit(config.requireSelfAudit);
+      if (hasModelEfforts && activeChoice && activeChoice.defaultEffort && modelBridge) {
+        void runAction(
+          () => modelBridge.select({
+            provider: activeChoice.providerId,
+            model: activeChoice.modelId,
+            reasoningEffort: activeChoice.defaultEffort
+          })
+        );
+      }
+    }
+  };
+  const isPersistentVisual = sliderVisual.phase === "persistent" || sliderVisual.phase === "holding" || sliderVisual.phase === "approaching" || sliderVisual.phase === "detaching";
+  const headerTitle = (() => {
+    if (isPersistentVisual) {
+      return t("astra.persistent");
+    }
+    const stop = sliderStops[sliderVisual.previewIndex] ?? sliderStops[selectedStopIndex];
+    return stop?.label ?? t("brand.name");
+  })();
+  const headerSubtitle = (() => {
+    if (sliderVisual.phase === "holding") {
+      return { text: t("astra.holdToEnable"), clickable: false, tone: "hold" };
+    }
+    if (sliderVisual.phase === "approaching" || sliderVisual.phase === "detaching") {
+      return { text: t("astra.quotaWarning"), clickable: false, tone: "warn" };
+    }
+    if (activeChoice) {
+      const budgetSuffix = active ? isRunning ? ` \xB7 ${formatDurationMs(remainingMs, { showSeconds: remainingMs < 12e4 })}` : ` \xB7 ${formatPresetMinutes(Math.round(state.budgetMs / 6e4))}` : "";
+      return {
+        text: `${activeChoice.modelName}${budgetSuffix}`,
+        clickable: modelSnap.choices.length > 0,
+        tone: "default"
+      };
+    }
+    return {
+      text: t("astra.budgetSubtitle", {
+        budget: formatPresetMinutes(durationMinutes),
+        turns: maxTurns
+      }),
+      clickable: true,
+      tone: "default"
+    };
+  })();
   const pillClass = [
     "dsh-pm-pill",
     state.status === "paused_need_input" || state.phase === "wrapping_up" ? "dsh-pm-pill--warn" : state.status === "stopped_circuit_breaker" ? "dsh-pm-pill--error" : active ? "dsh-pm-pill--active" : ""
@@ -1239,65 +1961,225 @@ function PersistentTogglePill({
     }
     return "";
   })();
-  const runAction = async (fn, closeAfter = false) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-      if (closeAfter) setOpen(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
+  const groupedChoices = (0, import_react5.useMemo)(() => {
+    const map = /* @__PURE__ */ new Map();
+    for (const c of modelSnap.choices) {
+      const bucket = map.get(c.providerId) ?? { providerName: c.providerName, items: [] };
+      bucket.items.push(c);
+      map.set(c.providerId, bucket);
     }
-  };
+    return [...map.entries()];
+  }, [modelSnap.choices]);
   const popoverNode = open && typeof document !== "undefined" ? (0, import_react_dom.createPortal)(
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
       "div",
       {
         ref: popoverRef,
-        className: "dsh-pm-popover",
-        style: { top: coords.top, left: coords.left },
+        className: `dsh-astra-card${isPersistentVisual ? " dsh-astra-card--cosmic" : ""}`,
+        style: { bottom: coords.bottom, left: coords.left },
         role: "dialog",
         "aria-label": t("popover.title"),
         "data-persistent-popover": true,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-pm-popover-head", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-pm-popover-title", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-pm-infinity", "aria-hidden": true, children: "\u221E" }),
-              t("popover.title")
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-header", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
               "button",
               {
                 type: "button",
-                className: "dsh-pm-btn dsh-pm-btn--sm",
-                onClick: () => setOpen(false),
-                "aria-label": t("dock.dismiss"),
-                children: "\u2715"
+                className: `dsh-astra-icon-btn${drawerMode === "tune" ? " dsh-astra-icon-btn--active" : ""}`,
+                title: t("astra.tuneTooltip"),
+                "aria-label": t("astra.tuneTooltip"),
+                "aria-expanded": drawerMode === "tune",
+                "data-persistent-tune-btn": true,
+                onClick: () => setDrawerMode((m) => m === "tune" ? "none" : "tune"),
+                children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("svg", { viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                  "path",
+                  {
+                    d: "M13 2.5L4.5 13.5h6.5l-1 8L19.5 10.5H13l0-8Z",
+                    stroke: "currentColor",
+                    strokeWidth: "1.75",
+                    strokeLinecap: "round",
+                    strokeLinejoin: "round"
+                  }
+                ) })
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-title-stack", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                "div",
+                {
+                  className: `dsh-astra-title${isPersistentVisual ? " dsh-astra-title--violet" : ""}`,
+                  "data-persistent-header-title": true,
+                  children: headerTitle
+                }
+              ),
+              headerSubtitle.clickable ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  className: "dsh-astra-subtitle dsh-astra-subtitle--btn",
+                  "data-persistent-subtitle": true,
+                  onClick: () => setDrawerMode(
+                    (m) => activeChoice && modelSnap.choices.length > 0 ? m === "models" ? "none" : "models" : m === "tune" ? "none" : "tune"
+                  ),
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: headerSubtitle.text }),
+                    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-astra-chevron", "aria-hidden": true, children: "\u203A" })
+                  ]
+                }
+              ) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                "div",
+                {
+                  className: `dsh-astra-subtitle${headerSubtitle.tone === "hold" ? " dsh-astra-subtitle--hold" : ""}${headerSubtitle.tone === "warn" ? " dsh-astra-subtitle--warn" : ""}`,
+                  "data-persistent-subtitle": true,
+                  children: headerSubtitle.text
+                }
+              )
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              "button",
+              {
+                type: "button",
+                className: "dsh-astra-icon-btn",
+                title: active && state.status !== "armed" ? t("astra.extendTooltip") : t("astra.resetTooltip"),
+                "aria-label": active && state.status !== "armed" ? t("astra.extendTooltip") : t("astra.resetTooltip"),
+                disabled: busy,
+                onClick: handleResetOrExtend,
+                children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("svg", { viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                  "path",
+                  {
+                    d: "M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 4v4.5h-4.5",
+                    stroke: "currentColor",
+                    strokeWidth: "1.75",
+                    strokeLinecap: "round",
+                    strokeLinejoin: "round"
+                  }
+                ) })
               }
             )
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("p", { className: "dsh-pm-popover-sub", children: t("popover.subtitle") }),
-          !active ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-pm-label", children: t("popover.duration") }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-pm-presets", children: DURATION_PRESETS_MINUTES.filter((m) => m <= config.maxDurationMinutes).map((minutes) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-slider-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            AstraCosmicSlider,
+            {
+              stops: sliderStops,
+              selectedIndex: selectedStopIndex,
+              persistentActive: active,
+              disabled: busy,
+              orbAriaEnable: t("astra.orbAriaEnable"),
+              orbAriaDisable: t("astra.orbAriaDisable"),
+              onSelectStop: handleSelectStop,
+              onEngagePersistent: handleEngagePersistent,
+              onDisengagePersistent: handleDisengagePersistent,
+              onVisualChange: setSliderVisual
+            }
+          ) }),
+          active && state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-active-bar", children: [
+            state.status === "running" || state.status === "recovering" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
               "button",
               {
                 type: "button",
-                className: `dsh-pm-preset-btn${durationMinutes === minutes ? " dsh-pm-preset-btn--selected" : ""}`,
+                className: "dsh-astra-chip-btn",
+                disabled: busy,
+                onClick: () => void runAction(() => store.pause(sessionId, false)),
+                children: t("popover.pauseBtn")
+              }
+            ) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              "button",
+              {
+                type: "button",
+                className: "dsh-astra-chip-btn dsh-astra-chip-btn--violet",
+                disabled: busy,
+                onClick: () => void runAction(() => store.resume(sessionId, true), true),
+                children: t("popover.resumeBtn")
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              "button",
+              {
+                type: "button",
+                className: "dsh-astra-chip-btn",
+                disabled: busy,
+                onClick: () => void runAction(() => store.extend(sessionId, { addMinutes: 30 })),
+                children: t("popover.extend30")
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              "button",
+              {
+                type: "button",
+                className: "dsh-astra-chip-btn",
+                disabled: busy,
+                onClick: () => void runAction(() => store.extend(sessionId, { addMinutes: 60 })),
+                children: t("popover.extend60")
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              "button",
+              {
+                type: "button",
+                className: "dsh-astra-chip-btn dsh-astra-chip-btn--danger",
+                disabled: busy,
+                onClick: () => void runAction(() => store.stop(sessionId, true), true),
+                children: t("popover.stopBtn")
+              }
+            )
+          ] }),
+          drawerMode === "models" && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-drawer", "data-persistent-model-drawer": true, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-drawer-title", children: t("astra.selectModel") }),
+            groupedChoices.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-empty", children: t("astra.noModels") }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-model-list", children: groupedChoices.map(([providerId, group]) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-model-group", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-model-provider", children: group.providerName }),
+              group.items.map((item) => {
+                const isSelected = activeChoice?.providerId === item.providerId && activeChoice?.modelId === item.modelId;
+                return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+                  "button",
+                  {
+                    type: "button",
+                    className: `dsh-astra-model-item${isSelected ? " dsh-astra-model-item--selected" : ""}`,
+                    disabled: busy,
+                    onClick: () => {
+                      if (!modelBridge) return;
+                      void runAction(async () => {
+                        await modelBridge.select({
+                          provider: item.providerId,
+                          model: item.modelId,
+                          reasoningEffort: item.defaultEffort ?? item.efforts[item.efforts.length - 1]?.id
+                        });
+                        setDrawerMode("none");
+                      });
+                    },
+                    children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-astra-model-name", children: item.modelName }),
+                      item.efforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dsh-astra-model-tiers", children: [
+                        item.efforts.length,
+                        " ",
+                        locale === "zh" ? "\u6863" : "tiers"
+                      ] })
+                    ]
+                  },
+                  `${item.providerId}:${item.modelId}`
+                );
+              })
+            ] }, providerId)) })
+          ] }),
+          drawerMode === "tune" && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-drawer", "data-persistent-tune-drawer": true, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-astra-drawer-label", children: t("popover.duration") }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-presets", children: budgetPresets.map((minutes) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              "button",
+              {
+                type: "button",
+                className: `dsh-astra-preset-btn${durationMinutes === minutes ? " dsh-astra-preset-btn--selected" : ""}`,
                 onClick: () => setDurationMinutes(minutes),
                 children: formatPresetMinutes(minutes)
               },
               minutes
             )) }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-pm-grid-2", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("label", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-pm-label", children: t("popover.customMinutes") }),
-                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-grid-2", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-astra-drawer-label", children: t("popover.customMinutes") }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
                   "input",
                   {
-                    className: "dsh-pm-input",
+                    className: "dsh-astra-input",
                     type: "number",
                     min: 1,
                     max: config.maxDurationMinutes,
@@ -1306,12 +2188,12 @@ function PersistentTogglePill({
                   }
                 )
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("label", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-pm-label", children: t("popover.maxTurns") }),
-                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-astra-drawer-label", children: t("popover.maxTurns") }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
                   "input",
                   {
-                    className: "dsh-pm-input",
+                    className: "dsh-astra-input",
                     type: "number",
                     min: 1,
                     max: 500,
@@ -1321,8 +2203,8 @@ function PersistentTogglePill({
                 )
               ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("label", { className: "dsh-pm-checkbox-row", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: "dsh-astra-check", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
                 "input",
                 {
                   type: "checkbox",
@@ -1330,97 +2212,60 @@ function PersistentTogglePill({
                   onChange: (e) => setRequireSelfAudit(e.target.checked)
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
                 t("popover.selfAudit"),
-                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-pm-checkbox-hint", children: t("popover.selfAuditHint") })
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-astra-check-hint", children: t("popover.selfAuditHint") })
               ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-pm-btn-row", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+            !active ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
               "button",
               {
                 type: "button",
-                className: "dsh-pm-btn dsh-pm-btn--primary",
+                className: "dsh-astra-cta",
                 disabled: busy,
                 onClick: () => void runAction(
                   () => store.arm(sessionId, { durationMinutes, maxTurns, requireSelfAudit }),
-                  true
+                  false
                 ),
                 children: [
                   "\u221E ",
                   t("popover.armBtn")
                 ]
               }
-            ) })
-          ] }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_jsx_runtime3.Fragment, { children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-pm-btn-row", style: { marginBottom: 10 }, children: state.status === "armed" ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-            "button",
-            {
-              type: "button",
-              className: "dsh-pm-btn dsh-pm-btn--danger",
-              style: { flex: 1 },
-              disabled: busy,
-              onClick: () => void runAction(() => store.dismiss(sessionId), true),
-              children: t("popover.disarmBtn")
-            }
-          ) : /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
-            state.status === "running" || state.status === "recovering" ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-              "button",
-              {
-                type: "button",
-                className: "dsh-pm-btn",
-                disabled: busy,
-                onClick: () => void runAction(() => store.pause(sessionId, false)),
-                children: t("popover.pauseBtn")
-              }
-            ) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-              "button",
-              {
-                type: "button",
-                className: "dsh-pm-btn dsh-pm-btn--primary",
-                disabled: busy,
-                onClick: () => void runAction(() => store.resume(sessionId, true), true),
-                children: t("popover.resumeBtn")
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-              "button",
-              {
-                type: "button",
-                className: "dsh-pm-btn",
-                disabled: busy,
-                onClick: () => void runAction(() => store.extend(sessionId, { addMinutes: 30 })),
-                children: t("popover.extend30")
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-              "button",
-              {
-                type: "button",
-                className: "dsh-pm-btn",
-                disabled: busy,
-                onClick: () => void runAction(() => store.extend(sessionId, { addMinutes: 60 })),
-                children: t("popover.extend60")
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-              "button",
-              {
-                type: "button",
-                className: "dsh-pm-btn dsh-pm-btn--danger",
-                disabled: busy,
-                onClick: () => void runAction(() => store.stop(sessionId, true), true),
-                children: t("popover.stopBtn")
-              }
-            )
-          ] }) }) }),
-          error && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("p", { className: "dsh-pm-error", role: "alert", children: error }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("p", { className: "dsh-pm-cost-note", children: t("popover.costNotice") })
+            ) : state.status === "armed" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-active-bar", style: { marginTop: 4 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                "button",
+                {
+                  type: "button",
+                  className: "dsh-astra-chip-btn dsh-astra-chip-btn--violet",
+                  style: { flex: 1 },
+                  disabled: busy,
+                  onClick: () => void runAction(
+                    () => store.arm(sessionId, { durationMinutes, maxTurns, requireSelfAudit })
+                  ),
+                  children: t("settings.save")
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                "button",
+                {
+                  type: "button",
+                  className: "dsh-astra-chip-btn dsh-astra-chip-btn--danger",
+                  disabled: busy,
+                  onClick: () => void runAction(() => store.dismiss(sessionId), true),
+                  children: t("popover.disarmBtn")
+                }
+              )
+            ] }) : null
+          ] }),
+          error && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "dsh-pm-error", role: "alert", children: error })
         ]
       }
     ),
     document.body
   ) : null;
-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
       "button",
       {
         ref: triggerRef,
@@ -1432,14 +2277,189 @@ function PersistentTogglePill({
         "data-persistent-toggle": true,
         onClick: () => setOpen((v) => !v),
         children: [
-          isRunning && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-pm-dot dsh-pm-dot--pulse", "aria-hidden": true }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-pm-infinity", "aria-hidden": true, children: "\u221E" }),
-          pillLabel && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-pm-mono", children: pillLabel })
+          isRunning && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-dot dsh-pm-dot--pulse", "aria-hidden": true }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-infinity", "aria-hidden": true, children: "\u221E" }),
+          pillLabel && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-mono", children: pillLabel })
         ]
       }
     ),
     popoverNode
   ] });
+}
+
+// src/client/model-efforts.ts
+var EFFORT_LABEL_KEYS = {
+  off: "effort.off",
+  none: "effort.off",
+  minimal: "effort.minimal",
+  low: "effort.low",
+  medium: "effort.medium",
+  high: "effort.high",
+  xhigh: "effort.xhigh",
+  max: "effort.max"
+};
+var MAINSTREAM_FALLBACK_PROFILES = [
+  // OpenAI GPT-6.3 / 6.2 / 6.1 / 6 / 5.x / o-series
+  { pattern: /\bgpt-6\.3\b/i, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium" },
+  { pattern: /\bgpt-6\.[12]\b|\bgpt-6-(?:astra|sol|luna)\b/i, efforts: ["off", "low", "medium", "high", "xhigh", "max"], defaultEffort: "medium" },
+  { pattern: /\bgpt-5\.[456]\b|\bo[34](?:-|$)/i, efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" },
+  // Anthropic Claude 5.5 / 5 / 4.x
+  { pattern: /\bclaude-(?:opus|sonnet|haiku)-5\.5\b|\b(?:fable|mythos)-5\.2\b/i, efforts: ["off", "low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
+  { pattern: /\bclaude-(?:opus|sonnet|haiku)-(?:5|4\.[678])\b/i, efforts: ["off", "low", "medium", "high", "max"], defaultEffort: "high" },
+  // DeepSeek V4.1 / V4 / R1 / Reasoner
+  { pattern: /\bdeepseek-v4(?:\.1)?\b|\bdeepseek-(?:pro|flash)\b/i, efforts: ["off", "low", "high", "max"], defaultEffort: "high" },
+  { pattern: /\bdeepseek-(?:r1|reasoner)\b/i, efforts: ["low", "medium", "high"], defaultEffort: "high" },
+  // Google Gemini 4 / 3.x / 2.5
+  { pattern: /\bgemini-4-(?:hydrogen|neon)\b/i, efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high" },
+  { pattern: /\bgemini-(?:4-(?:carbon|argon)|3\.[15678]|2\.5)\b/i, efforts: ["minimal", "low", "medium", "high"], defaultEffort: "medium" },
+  // Qwen 4 / 3.x
+  { pattern: /\bqwen-?4\b/i, efforts: ["off", "low", "high", "xhigh"], defaultEffort: "high" },
+  { pattern: /\bqwen-?3(?:\.[578])?\b/i, efforts: ["off", "low", "medium", "high"], defaultEffort: "medium" },
+  // Kimi K3 / K2.x
+  { pattern: /\bkimi-k3(?:\.1)?\b|\bk3(?:-\d+k)?\b/i, efforts: ["off", "low", "high", "max"], defaultEffort: "high" },
+  { pattern: /\bkimi-k2(?:\.[5678])?\b/i, efforts: ["off", "high"], defaultEffort: "high" },
+  // Zhipu GLM 5.x
+  { pattern: /\bglm-5\.[34]\b/i, efforts: ["low", "high", "max"], defaultEffort: "high" },
+  { pattern: /\bglm-5(?:\.[12])?\b/i, efforts: ["off", "high", "max"], defaultEffort: "high" },
+  // xAI Grok 4.x
+  { pattern: /\bgrok-4\.[67]\b/i, efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high" },
+  { pattern: /\bgrok-4\.[35]\b/i, efforts: ["off", "low", "medium", "high"], defaultEffort: "medium" },
+  // MiniMax M4 / M3.1, StepFun Step 5, Ant Ring/Ling, Doubao Seed, Hunyuan, Mistral
+  { pattern: /\bminimax-m4\b|\bm3\.1-flash\b/i, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
+  { pattern: /\bstep-5\b/i, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium" },
+  { pattern: /\bring-2\.6\b/i, efforts: ["high", "xhigh"], defaultEffort: "high" },
+  { pattern: /\bdoubao-seed-2\.1\b/i, efforts: ["off", "low", "medium", "high"], defaultEffort: "medium" },
+  { pattern: /\bhy4\b|\bhunyuan-?4\b/i, efforts: ["off", "high"], defaultEffort: "high" },
+  { pattern: /\bmistral-large-4\b/i, efforts: ["low", "medium", "high"], defaultEffort: "medium" }
+];
+function formatEffortLabel(effortId, locale, rawLabel) {
+  const normalized = effortId.trim().toLowerCase();
+  const key = EFFORT_LABEL_KEYS[normalized];
+  if (key) return translate(locale, key);
+  if (rawLabel && rawLabel.trim().length > 0) return rawLabel.trim();
+  return effortId;
+}
+function inferMainstreamEfforts(modelId, locale) {
+  const match = MAINSTREAM_FALLBACK_PROFILES.find((profile) => profile.pattern.test(modelId));
+  if (!match) return null;
+  return {
+    efforts: match.efforts.map((id) => ({
+      id,
+      label: formatEffortLabel(id, locale)
+    })),
+    defaultEffort: match.defaultEffort
+  };
+}
+var EMPTY_SNAPSHOT = {
+  available: false,
+  loading: false,
+  current: null,
+  activeChoice: null,
+  choices: []
+};
+function createSessionModelBridge(directory, available, getLocale) {
+  if (!directory || !available) {
+    return {
+      getSnapshot: () => EMPTY_SNAPSHOT,
+      subscribe: () => () => {
+      },
+      load: () => {
+      },
+      select: async () => false
+    };
+  }
+  let cachedRaw = null;
+  let cachedLocale = null;
+  let cachedKey = "";
+  let cachedSnap = EMPTY_SNAPSHOT;
+  const projectSnapshot = () => {
+    const raw = directory.store.getSnapshot();
+    const locale = getLocale();
+    if (raw === cachedRaw && locale === cachedLocale) return cachedSnap;
+    const groups = Array.isArray(raw?.groups) ? raw.groups : [];
+    const choices = [];
+    for (const group of groups) {
+      if (!group || typeof group.id !== "string") continue;
+      const providerName = typeof group.name === "string" && group.name.trim() ? group.name.trim() : group.id;
+      const models = Array.isArray(group.models) ? group.models : [];
+      for (const model of models) {
+        if (!model || typeof model.id !== "string") continue;
+        const modelName = typeof model.name === "string" && model.name.trim() ? model.name.trim() : model.id;
+        const rawEfforts = Array.isArray(model.reasoning?.efforts) ? model.reasoning.efforts : [];
+        let efforts;
+        let defaultEffort = model.reasoning?.defaultEffort;
+        if (rawEfforts.length > 0) {
+          efforts = rawEfforts.filter((e) => Boolean(e && typeof e.id === "string")).map((e) => ({
+            id: e.id,
+            label: formatEffortLabel(e.id, locale, e.label)
+          }));
+        } else {
+          const inferred = inferMainstreamEfforts(model.id, locale);
+          efforts = inferred?.efforts ?? [];
+          if (!defaultEffort && inferred?.defaultEffort) {
+            defaultEffort = inferred.defaultEffort;
+          }
+        }
+        choices.push({
+          providerId: group.id,
+          providerName,
+          modelId: model.id,
+          modelName,
+          efforts,
+          defaultEffort
+        });
+      }
+    }
+    const current = raw?.current && typeof raw.current.provider === "string" && typeof raw.current.model === "string" ? {
+      provider: raw.current.provider,
+      model: raw.current.model,
+      reasoningEffort: raw.current.reasoningEffort
+    } : null;
+    let activeChoice = current ? choices.find((c) => c.providerId === current.provider && c.modelId === current.model) ?? null : null;
+    if (!activeChoice && current) {
+      const inferred = inferMainstreamEfforts(current.model, locale);
+      activeChoice = {
+        providerId: current.provider,
+        providerName: current.provider,
+        modelId: current.model,
+        modelName: current.model,
+        efforts: inferred?.efforts ?? [],
+        defaultEffort: inferred?.defaultEffort
+      };
+    }
+    const nextSnap = {
+      available: true,
+      loading: raw?.status === "loading" || raw?.status === "selecting",
+      current,
+      activeChoice,
+      choices
+    };
+    const nextKey = JSON.stringify([locale, nextSnap]);
+    cachedRaw = raw;
+    cachedLocale = locale;
+    if (nextKey === cachedKey) {
+      return cachedSnap;
+    }
+    cachedKey = nextKey;
+    cachedSnap = nextSnap;
+    return cachedSnap;
+  };
+  return {
+    getSnapshot: projectSnapshot,
+    subscribe: (listener) => directory.store.subscribe(listener),
+    load: () => {
+      void directory.load().catch(() => {
+      });
+    },
+    select: async (selection) => {
+      try {
+        const outcome = await directory.select(selection);
+        return outcome !== false && !(outcome !== null && typeof outcome === "object" && outcome.ok === false);
+      } catch {
+        return false;
+      }
+    }
+  };
 }
 
 // src/client/styles.ts
@@ -1474,15 +2494,15 @@ var PERSISTENT_MODE_CSS = `
 }
 
 .dsh-pm-pill--active {
-  background: var(--pm-accent-bg);
-  border-color: var(--pm-accent-border);
-  color: var(--pm-accent);
-  box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.12);
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.2), rgba(168, 85, 247, 0.14));
+  border-color: rgba(167, 139, 250, 0.5);
+  color: #a78bfa;
+  box-shadow: 0 0 12px rgba(139, 92, 246, 0.22), inset 0 0 0 1px rgba(196, 181, 253, 0.12);
 }
 
 .dsh-pm-pill--active:hover {
-  background: rgba(139, 92, 246, 0.22);
-  color: var(--pm-accent-strong);
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.28), rgba(168, 85, 247, 0.22));
+  color: #c4b5fd;
 }
 
 .dsh-pm-pill--warn {
@@ -1524,124 +2544,554 @@ var PERSISTENT_MODE_CSS = `
   font-variant-numeric: tabular-nums;
 }
 
-/* Portal Popover */
-.dsh-pm-popover {
+/* =========================================================================
+ * GPT-6.3 Astra Cosmic Metaball Popover Card
+ * ========================================================================= */
+.dsh-astra-card {
   position: fixed;
   z-index: 9999;
-  width: 320px;
+  width: 312px;
   max-width: calc(100vw - 24px);
-  border-radius: var(--dsw-radius-lg, 12px);
-  border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.25));
-  background: var(--dsw-alias-card-fill, #ffffff);
-  color: var(--dsw-alias-label-primary, #111827);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.1);
-  padding: 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(35, 36, 41, 0.97) 0%, rgba(26, 27, 31, 0.98) 100%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  color: #f3f4f6;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(0, 0, 0, 0.28);
+  padding: 13px 16px 15px;
   box-sizing: border-box;
+  font-family: inherit;
+  animation: dsh-astra-pop 0.16s cubic-bezier(0.2, 0.9, 0.2, 1);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.dsh-astra-card--cosmic {
+  border-color: rgba(167, 139, 250, 0.34);
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.52),
+    0 0 28px rgba(139, 92, 246, 0.2),
+    inset 0 1px 0 rgba(216, 180, 254, 0.14);
+}
+
+@keyframes dsh-astra-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.dsh-astra-header {
+  display: grid;
+  grid-template-columns: 28px 1fr 28px;
+  align-items: start;
+  gap: 6px;
+  margin-bottom: 13px;
+}
+
+.dsh-astra-icon-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #8e929b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.dsh-astra-icon-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e5e7eb;
+}
+
+.dsh-astra-icon-btn--active {
+  background: rgba(139, 92, 246, 0.22);
+  color: #c4b5fd;
+}
+
+.dsh-astra-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.dsh-astra-title-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  text-align: center;
+  min-width: 0;
+}
+
+.dsh-astra-title {
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: #6bb6ff;
+  transition: color 0.2s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.dsh-astra-title--violet {
+  color: #b79cff;
+  text-shadow: 0 0 14px rgba(167, 139, 250, 0.35);
+}
+
+.dsh-astra-subtitle {
+  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: #9ca3af;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  transition: color 0.18s ease;
+}
+
+.dsh-astra-subtitle--btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: none;
+  background: transparent;
+  padding: 1px 6px;
+  border-radius: 6px;
+  cursor: pointer;
   font-family: inherit;
 }
 
-.dsh-pm-popover-head {
+.dsh-astra-subtitle--btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #e5e7eb;
+}
+
+.dsh-astra-subtitle--warn {
+  color: #cbd5e1;
+}
+
+.dsh-astra-subtitle--hold {
+  color: #ddd6fe;
+  font-weight: 500;
+}
+
+.dsh-astra-chevron {
+  font-size: 13px;
+  opacity: 0.7;
+  line-height: 1;
+}
+
+/* Slider Container */
+.dsh-astra-slider-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 2px 0;
+}
+
+.dsh-astra-slider-row {
+  position: relative;
+  width: 280px;
+  height: 44px;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+}
+
+.dsh-astra-slider-row:active {
+  cursor: grabbing;
+}
+
+.dsh-astra-slider-row:focus-visible .dsh-astra-track {
+  box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.65);
+}
+
+.dsh-astra-slider-row--disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.dsh-astra-slider-row--latched .dsh-astra-orb-hit {
+  animation: dsh-astra-latch-pop 0.36s cubic-bezier(0.22, 1.3, 0.36, 1);
+}
+
+@keyframes dsh-astra-latch-pop {
+  0% { transform: scale(0.92); }
+  55% { transform: scale(1.09); }
+  100% { transform: scale(1); }
+}
+
+.dsh-astra-track {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 224px;
+  height: 44px;
+  border-radius: 999px;
+  background: #303137;
+  overflow: hidden;
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.48),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.dsh-astra-blue-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0d7dff 0%, #2494ff 65%, #3ea5ff 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.dsh-astra-smooth {
+  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+}
+
+.dsh-astra-cosmic-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3c7cff 0%, #6b54ff 42%, #9a54ff 76%, #bf6bff 100%);
+  transition: opacity 0.22s ease, background 0.35s ease;
+  pointer-events: none;
+}
+
+.dsh-astra-cosmic-fill--latched {
+  background: linear-gradient(90deg, #3b1e73 0%, #5731a6 50%, #44227d 100%);
+  box-shadow:
+    inset 0 0 16px rgba(167, 139, 250, 0.32),
+    inset 0 0 0 1px rgba(196, 181, 253, 0.22);
+}
+
+.dsh-astra-stars {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 224px;
+  height: 44px;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.dsh-astra-dots {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.dsh-astra-dot {
+  position: absolute;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  background: rgba(255, 255, 255, 0.26);
+  transition: background-color 0.16s ease;
+}
+
+.dsh-astra-dot--filled {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+/* Liquid Gooey Metaball Layer */
+.dsh-astra-goo-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 280px;
+  height: 44px;
+  pointer-events: none;
+  overflow: visible;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.32));
+}
+
+.dsh-astra-thumb-smooth {
+  transition: cx 0.22s cubic-bezier(0.22, 1, 0.36, 1), r 0.2s ease;
+}
+
+/* Crisp Unfiltered \u221E Orb Foreground */
+.dsh-astra-orb-hit {
+  position: absolute;
+  left: 236px;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #2c2d33;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.dsh-astra-orb-hit--violet {
+  color: #7c4dff;
+}
+
+.dsh-astra-orb-icon {
+  width: 21px;
+  height: 21px;
+  display: block;
+}
+
+.dsh-astra-hold-ring {
+  position: absolute;
+  inset: 0;
+  width: 44px;
+  height: 44px;
+  pointer-events: none;
+}
+
+/* Compact Active Controls Bar */
+.dsh-astra-active-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.dsh-astra-chip-btn {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e5e7eb;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.dsh-astra-chip-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.dsh-astra-chip-btn--violet {
+  background: rgba(139, 92, 246, 0.26);
+  border-color: rgba(167, 139, 250, 0.45);
+  color: #ede9fe;
+}
+
+.dsh-astra-chip-btn--danger {
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fca5a5;
+}
+
+.dsh-astra-chip-btn--danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.16);
+}
+
+/* Collapsible Model & Budget Drawers inside Astra Card */
+.dsh-astra-drawer {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dsh-astra-drawer-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #9ca3af;
+}
+
+.dsh-astra-drawer-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #9ca3af;
+  margin-bottom: 5px;
+}
+
+.dsh-astra-model-list {
+  max-height: 210px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.dsh-astra-model-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dsh-astra-model-provider {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #71717a;
+  padding: 2px 6px;
+}
+
+.dsh-astra-model-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 4px;
-}
-
-.dsh-pm-popover-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.dsh-pm-popover-sub {
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #e5e7eb;
   font-size: 12px;
-  color: var(--dsw-alias-label-secondary, #6b7280);
-  margin: 0 0 12px;
-  line-height: 1.45;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
 }
 
-.dsh-pm-label {
-  display: block;
-  font-size: 11.5px;
+.dsh-astra-model-item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.dsh-astra-model-item--selected {
+  background: rgba(139, 92, 246, 0.22);
+  color: #ddd6fe;
   font-weight: 600;
-  color: var(--dsw-alias-label-secondary, #6b7280);
-  margin-bottom: 6px;
 }
 
-.dsh-pm-presets {
+.dsh-astra-model-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.dsh-astra-model-tiers {
+  flex: none;
+  font-size: 10.5px;
+  color: #9ca3af;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dsh-astra-empty {
+  font-size: 12px;
+  color: #9ca3af;
+  padding: 6px 2px;
+}
+
+.dsh-astra-presets {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   gap: 5px;
-  margin-bottom: 10px;
 }
 
-.dsh-pm-preset-btn {
-  height: 28px;
+.dsh-astra-preset-btn {
+  height: 26px;
   border-radius: 7px;
-  border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.25));
-  background: transparent;
-  color: var(--dsw-alias-label-primary, #111827);
-  font-size: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e5e7eb;
+  font-size: 11.5px;
   font-weight: 500;
+  font-family: inherit;
   cursor: pointer;
   transition: all 0.12s ease;
 }
 
-.dsh-pm-preset-btn:hover {
-  border-color: #8b5cf6;
-  color: #8b5cf6;
+.dsh-astra-preset-btn:hover {
+  border-color: rgba(167, 139, 250, 0.65);
+  color: #ddd6fe;
 }
 
-.dsh-pm-preset-btn--selected {
-  background: rgba(139, 92, 246, 0.16);
-  border-color: #8b5cf6;
-  color: #8b5cf6;
+.dsh-astra-preset-btn--selected {
+  background: rgba(139, 92, 246, 0.28);
+  border-color: #a78bfa;
+  color: #f5f3ff;
   font-weight: 600;
 }
 
-.dsh-pm-grid-2 {
+.dsh-astra-grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-  margin-bottom: 10px;
 }
 
-.dsh-pm-input {
+.dsh-astra-input {
   width: 100%;
   box-sizing: border-box;
-  height: 30px;
+  height: 28px;
   padding: 0 8px;
   border-radius: 7px;
-  border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.28));
-  background: var(--dsw-alias-bg-input, transparent);
-  color: inherit;
-  font-size: 12.5px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f3f4f6;
+  font-size: 12px;
   font-family: inherit;
 }
 
-.dsh-pm-checkbox-row {
+.dsh-astra-check {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  font-size: 12px;
-  margin-bottom: 10px;
+  gap: 7px;
+  font-size: 11.5px;
+  color: #d1d5db;
   cursor: pointer;
 }
 
-.dsh-pm-checkbox-hint {
+.dsh-astra-check-hint {
   display: block;
-  font-size: 11px;
-  color: var(--dsw-alias-label-tertiary, #9ca3af);
+  font-size: 10.5px;
+  color: #9ca3af;
   margin-top: 2px;
 }
 
-.dsh-pm-btn-row {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+.dsh-astra-cta {
+  width: 100%;
+  height: 32px;
+  border: none;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 52%, #a855f7 100%);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(139, 92, 246, 0.35);
+  transition: opacity 0.14s ease, transform 0.12s ease;
+}
+
+.dsh-astra-cta:hover:not(:disabled) {
+  opacity: 0.94;
+}
+
+.dsh-astra-cta:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .dsh-pm-btn {
@@ -1870,6 +3320,50 @@ var PERSISTENT_MODE_CSS = `
   gap: 4px;
 }
 
+/* Shared form controls (used by Settings page & controls) */
+.dsh-pm-label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary, #6b7280);
+  margin-bottom: 6px;
+}
+
+.dsh-pm-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.28));
+  background: var(--dsw-alias-bg-input, transparent);
+  color: inherit;
+  font-size: 12.5px;
+  font-family: inherit;
+}
+
+.dsh-pm-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.dsh-pm-checkbox-hint {
+  display: block;
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary, #9ca3af);
+  margin-top: 2px;
+}
+
+.dsh-pm-btn-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 /* Settings Page */
 .dsh-pm-settings {
   max-width: 680px;
@@ -1925,15 +3419,16 @@ function mountPersistentStyles() {
 }
 
 // src/client/index.tsx
-var import_jsx_runtime4 = require("react/jsx-runtime");
+var import_jsx_runtime5 = require("react/jsx-runtime");
 var inject = ["slots"];
-function ToggleSlotAdapter({ sessionId, store, getLocale }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+function ToggleSlotAdapter({ sessionId, store, getLocale, modelBridge }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
     PersistentTogglePill,
     {
       sessionId,
       store,
-      locale: getLocale()
+      locale: getLocale(),
+      modelBridge
     }
   );
 }
@@ -1941,7 +3436,7 @@ function DockSlotAdapter({ sessionId, store, getLocale, inputActions }) {
   const onSelectOption = typeof inputActions?.setDraft === "function" ? (optionText) => {
     inputActions.setDraft(optionText);
   } : void 0;
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
     PersistentStatusDock,
     {
       sessionId,
@@ -1952,7 +3447,7 @@ function DockSlotAdapter({ sessionId, store, getLocale, inputActions }) {
   );
 }
 function SettingsSlotAdapter({ store, getLocale }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
     PersistentSettingsSection,
     {
       store,
@@ -1961,7 +3456,7 @@ function SettingsSlotAdapter({ store, getLocale }) {
   );
 }
 function SettingsIconAdapter({ size }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
     "span",
     {
       "aria-hidden": true,
@@ -1988,14 +3483,55 @@ function resolveClientLocale(ctx) {
     return detectBrowserLocale();
   }
 }
+var DIRECTORY_OPTIONAL_SERVICES = ["remote", "remote.session", "remote.models", "remote.subagents"];
 function apply(ctx) {
   const getLocale = () => resolveClientLocale(ctx);
   const store = new PersistentClientStore({ getLocale });
   const disposeStyles = mountPersistentStyles();
+  let modelScope = null;
   ctx.effect(() => () => {
+    modelScope = null;
     store.dispose();
     disposeStyles();
   }, "persistent-mode-client: store and styles");
+  if (typeof ctx.inject === "function") {
+    try {
+      ctx.inject(["modelDirectories"], (scope) => {
+        const getter = scope.get;
+        const extra = typeof getter === "function" ? DIRECTORY_OPTIONAL_SERVICES.filter((s) => getter.call(scope, s) !== void 0) : [];
+        if (extra.length === 0) {
+          modelScope = scope;
+          scope.effect?.(() => () => {
+            if (modelScope === scope) modelScope = null;
+          });
+          return;
+        }
+        scope.inject(extra, (fullScope) => {
+          modelScope = fullScope;
+          fullScope.effect?.(() => () => {
+            if (modelScope === fullScope) modelScope = null;
+          });
+        });
+      });
+    } catch {
+    }
+  }
+  const resolveModelBridge = (sessionId) => {
+    if (!modelScope) return void 0;
+    try {
+      const getter = modelScope.get;
+      const models = getter?.call(modelScope, "modelDirectories");
+      if (!models || typeof models.directoryFor !== "function") return void 0;
+      const sessions = ctx.get?.("sessions");
+      const address = sessions?.subagentAddress?.(sessionId);
+      const supportsSubagentModel = typeof getter?.call(modelScope, "remote.subagents")?.selectModelByUser === "function";
+      const available = address === void 0 || address?.mode === "continuable" && supportsSubagentModel;
+      const directory = models.directoryFor(sessionId);
+      return createSessionModelBridge(directory, available, getLocale);
+    } catch {
+      return void 0;
+    }
+  };
   ctx.slots.inject("conversation.input.right", () => ctx.slots.register({
     name: "conversation.input.right",
     id: "persistent-mode",
@@ -2003,7 +3539,8 @@ function apply(ctx) {
     inject: (sessionId) => ({
       sessionId,
       store,
-      getLocale
+      getLocale,
+      modelBridge: resolveModelBridge(sessionId)
     })
   }, ToggleSlotAdapter));
   ctx.slots.inject("conversation.input.dock", () => ctx.slots.register({

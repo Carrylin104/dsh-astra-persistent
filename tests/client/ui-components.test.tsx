@@ -3,6 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PersistentSettingsSection } from '../../src/client/components/PersistentSettingsSection.tsx';
 import { PersistentStatusDock } from '../../src/client/components/PersistentStatusDock.tsx';
 import { PersistentTogglePill } from '../../src/client/components/PersistentTogglePill.tsx';
+import {
+  createSessionModelBridge,
+  inferMainstreamEfforts,
+} from '../../src/client/model-efforts.ts';
 import { PersistentClientStore } from '../../src/client/store.ts';
 import { DEFAULT_PERSISTENT_CONFIG, type PersistentSessionState } from '../../src/shared/types.ts';
 
@@ -80,12 +84,15 @@ describe('Persistent Mode Web UI components', () => {
     const toggle = screen.getByRole('button');
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
 
-    // Open portal popover
+    // Open Astra portal popover
     fireEvent.click(toggle);
     const dialog = screen.getByRole('dialog');
     expect(dialog).toBeTruthy();
 
-    // Select 2h preset and click Enable
+    // Open budget tuning drawer (`⚡`), select 2h preset, and click Enable
+    const tuneBtn = dialog.querySelector('[data-persistent-tune-btn]') as HTMLButtonElement;
+    expect(tuneBtn).toBeTruthy();
+    fireEvent.click(tuneBtn);
     fireEvent.click(screen.getByText('2h'));
     fireEvent.click(screen.getByText(/Enable Persistent Mode/i));
 
@@ -93,6 +100,146 @@ describe('Persistent Mode Web UI components', () => {
       expect(store.getSessionSnapshot('sess-ui-1').status).toBe('armed');
       expect(store.getSessionSnapshot('sess-ui-1').budgetMs).toBe(120 * 60_000);
     });
+    store.dispose();
+  });
+
+  it('Astra slider integrates mainstream model efforts, switches effort/model, and engages Persistent via ∞ orb', async () => {
+    const selectedCalls: Array<{ provider: string; model: string; reasoningEffort?: string }> = [];
+    let current = { provider: 'openai', model: 'gpt-6.3-astra', reasoningEffort: 'medium' };
+    const listeners = new Set<() => void>();
+
+    const mockDirectory = {
+      store: {
+        getSnapshot: () => ({
+          status: 'ready',
+          current,
+          groups: [
+            {
+              id: 'openai',
+              name: 'OpenAI',
+              models: [
+                {
+                  id: 'gpt-6.3-astra',
+                  name: 'GPT-6.3 Astra',
+                  reasoning: {
+                    defaultEffort: 'medium',
+                    efforts: [
+                      { id: 'low' },
+                      { id: 'medium' },
+                      { id: 'high' },
+                      { id: 'xhigh' },
+                      { id: 'max' },
+                    ],
+                  },
+                },
+              ],
+            },
+            {
+              id: 'deepseek',
+              name: 'DeepSeek',
+              models: [
+                {
+                  id: 'deepseek-v4-pro',
+                  name: 'DeepSeek V4 Pro',
+                  reasoning: {
+                    defaultEffort: 'high',
+                    efforts: [{ id: 'off' }, { id: 'low' }, { id: 'high' }, { id: 'max' }],
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+        subscribe: (fn: () => void) => {
+          listeners.add(fn);
+          return () => listeners.delete(fn);
+        },
+      },
+      load: vi.fn(async () => {}),
+      select: vi.fn(async (sel: { provider: string; model: string; reasoningEffort?: string }) => {
+        selectedCalls.push(sel);
+        current = {
+          provider: sel.provider,
+          model: sel.model,
+          reasoningEffort: sel.reasoningEffort ?? 'high',
+        };
+        for (const fn of listeners) fn();
+        return true;
+      }),
+    };
+
+    const bridge = createSessionModelBridge(mockDirectory, true, () => 'zh');
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/arm') && init?.method === 'POST') {
+        return new Response(JSON.stringify({
+          state: makeState({ status: 'armed', goal: '', budgetMs: 60 * 60_000, startedAt: undefined, deadlineAt: undefined }),
+          serverTime: Date.now(),
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        config: DEFAULT_PERSISTENT_CONFIG,
+        state: makeState({ status: 'inactive', goal: '' }),
+        serverTime: Date.now(),
+      }), { status: 200 });
+    });
+
+    const store = new PersistentClientStore({
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      enableSse: false,
+    });
+    store.hydrateForTest(makeState({ status: 'inactive', goal: '' }));
+
+    render(
+      <PersistentTogglePill
+        sessionId="sess-ui-1"
+        store={store}
+        locale="zh"
+        modelBridge={bridge}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button'));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.querySelector('[data-persistent-header-title]')?.textContent).toBe('中');
+    expect(dialog.querySelector('[data-persistent-subtitle]')?.textContent).toContain('GPT-6.3 Astra');
+
+    // Step effort up via ArrowRight on slider
+    const slider = dialog.querySelector('[data-persistent-slider]') as HTMLElement;
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    await waitFor(() => {
+      expect(selectedCalls).toContainEqual({
+        provider: 'openai',
+        model: 'gpt-6.3-astra',
+        reasoningEffort: 'high',
+      });
+    });
+
+    // Engage Persistent via ∞ orb keyboard/synthetic click
+    const orb = dialog.querySelector('[data-persistent-orb]') as HTMLButtonElement;
+    fireEvent.click(orb, { detail: 0 });
+    await waitFor(() => {
+      expect(store.getSessionSnapshot('sess-ui-1').status).toBe('armed');
+      expect(dialog.querySelector('[data-persistent-header-title]')?.textContent).toBe('Persistent');
+    });
+
+    // Open inline model switcher and switch to DeepSeek V4 Pro
+    fireEvent.click(dialog.querySelector('[data-persistent-subtitle]') as HTMLButtonElement);
+    expect(dialog.querySelector('[data-persistent-model-drawer]')).toBeTruthy();
+    fireEvent.click(screen.getByText('DeepSeek V4 Pro'));
+    await waitFor(() => {
+      expect(selectedCalls.some(c => c.model === 'deepseek-v4-pro')).toBe(true);
+    });
+
+    // Verify mainstream fallback profiles cover major model families
+    expect(inferMainstreamEfforts('claude-opus-5.5', 'zh')?.efforts.map(e => e.id)).toContain('xhigh');
+    expect(inferMainstreamEfforts('deepseek-v4-pro', 'zh')?.efforts.map(e => e.id)).toContain('max');
+    expect(inferMainstreamEfforts('gemini-4-neon', 'zh')?.efforts.map(e => e.id)).toContain('xhigh');
+    expect(inferMainstreamEfforts('qwen4-max', 'zh')?.efforts.map(e => e.id)).toContain('xhigh');
+    expect(inferMainstreamEfforts('glm-5.4', 'zh')?.efforts.map(e => e.id)).toContain('max');
+    expect(inferMainstreamEfforts('grok-4.7', 'zh')?.efforts.map(e => e.id)).toContain('xhigh');
+
     store.dispose();
   });
 
