@@ -17,6 +17,7 @@ import {
   buildStaticProtocolPrompt,
   buildUltraSubagentProtocolPrompt,
 } from './prompts.ts';
+import type { CompactSessionResult } from '../shared/types.ts';
 import type { PersistentModeService } from './service.ts';
 import type { TurnProgressObservation } from './stagnation.ts';
 
@@ -47,6 +48,7 @@ export interface PersistentRuntimeController {
   wakeAgentWithGoal(sessionId: string, goal: string): Promise<boolean>;
   wakeAgentForResume(sessionId: string): Promise<boolean>;
   steerAgent(sessionId: string, instruction: string): Promise<boolean>;
+  compactSession?(sessionId: string): Promise<CompactSessionResult>;
   cancelActiveTurn(sessionId: string, keepInbox?: boolean): void;
   cancelScheduled(sessionId: string): void;
   dispose(): void;
@@ -495,6 +497,60 @@ export function attachPersistentLoopDriver(
         return true;
       } catch {
         return false;
+      }
+    },
+
+    async compactSession(sessionId: string): Promise<CompactSessionResult> {
+      const agent = resolveAgent(sessionId);
+      if (!agent) {
+        return { ok: false, compacted: false, message: 'No active agent for this session yet.' };
+      }
+      if (agent.status === 'running') {
+        return { ok: false, compacted: false, message: 'Agent is currently running; wait until idle before compacting.' };
+      }
+      const compaction = (ctx as unknown as { get?: (name: string) => unknown }).get?.('compaction') as
+        | {
+            compactNow?: (target: Agent, signal: AbortSignal) => Promise<{
+              shadowedSeqs?: readonly unknown[];
+              shadowedTokenCount?: number;
+            } | null>;
+            compact?: (target: Agent) => Promise<unknown>;
+          }
+        | undefined;
+      if (!compaction || (typeof compaction.compactNow !== 'function' && typeof compaction.compact !== 'function')) {
+        return { ok: false, compacted: false, message: 'Compaction service is not enabled on this host.' };
+      }
+      try {
+        if (typeof compaction.compactNow === 'function') {
+          const ac = new AbortController();
+          const result = await compaction.compactNow(agent, ac.signal);
+          if (result === null) {
+            return { ok: true, compacted: false, message: 'No compactable history yet.' };
+          }
+          const shadowedCount = Array.isArray(result.shadowedSeqs) ? result.shadowedSeqs.length : undefined;
+          const shadowedTokens = typeof result.shadowedTokenCount === 'number' ? result.shadowedTokenCount : undefined;
+          return {
+            ok: true,
+            compacted: true,
+            shadowedCount,
+            shadowedTokens,
+            message: shadowedCount !== undefined && shadowedTokens !== undefined
+              ? `Compacted ${shadowedCount} items (~${Math.round(shadowedTokens)} tokens)`
+              : 'Context compacted.',
+          };
+        }
+        await compaction.compact!(agent);
+        return { ok: true, compacted: true, message: 'Context compacted.' };
+      } catch (error) {
+        const code = (error as { code?: string } | null)?.code;
+        if (code === 'busy') {
+          return { ok: false, compacted: false, message: 'Compaction busy or agent not idle.' };
+        }
+        return {
+          ok: false,
+          compacted: false,
+          message: error instanceof Error ? error.message : String(error),
+        };
       }
     },
 

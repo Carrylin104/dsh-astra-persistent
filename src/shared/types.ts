@@ -214,6 +214,14 @@ export interface SetUltraInput {
   readonly effort?: string;
 }
 
+export interface CompactSessionResult {
+  readonly ok: boolean;
+  readonly compacted: boolean;
+  readonly shadowedCount?: number;
+  readonly shadowedTokens?: number;
+  readonly message: string;
+}
+
 export interface RecordCheckpointInput {
   readonly summary: string;
   readonly completedItems: readonly string[];

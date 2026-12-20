@@ -171,6 +171,11 @@ describe('HTTP + SSE bridge (ctx.webServer)', () => {
     expect(ultraOff.statusCode).toBe(200);
     expect(ultraOff.json<{ state: { ultraMode?: boolean } }>().state.ultraMode).toBeFalsy();
 
+    // POST /compact
+    const compactRes = await invoke('POST', '/sessions/s-http-1/compact', {});
+    expect(compactRes.statusCode).toBe(200);
+    expect(compactRes.json<{ ok: boolean }>().ok).toBe(false);
+
     // Unknown route -> 404
     const notFound = await invoke('GET', '/does-not-exist');
     expect(notFound.statusCode).toBe(404);

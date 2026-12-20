@@ -27,21 +27,30 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types';
 import { createClientPlugin as createAutoReasoningClientPlugin } from '../auto-reasoning/client-source.js';
 import * as autoReasoningPolicy from '../auto-reasoning/policy.js';
 import { detectBrowserLocale, translate, type PersistentLocale } from '../shared/i18n.ts';
+import { AstraContextRing } from './components/AstraContextRing.tsx';
 import { AstraCosmicSlider } from './components/AstraCosmicSlider.tsx';
 import { AstraModelEffortSeat } from './components/AstraModelEffortSeat.tsx';
 import { PersistentSettingsSection } from './components/PersistentSettingsSection.tsx';
 import { PersistentStatusDock } from './components/PersistentStatusDock.tsx';
 import { PersistentTogglePill } from './components/PersistentTogglePill.tsx';
+import {
+  createSessionContextBridge,
+  formatCompactTokens,
+  type SessionContextBridge,
+  type SessionProjectionsLike,
+} from './context-bridge.ts';
 import { createSessionModelBridge, type SessionModelBridge } from './model-efforts.ts';
 import { PersistentClientStore } from './store.ts';
 import { mountPersistentStyles } from './styles.ts';
 
 export { PersistentClientStore } from './store.ts';
+export { AstraContextRing } from './components/AstraContextRing.tsx';
 export { AstraCosmicSlider } from './components/AstraCosmicSlider.tsx';
 export { AstraModelEffortSeat } from './components/AstraModelEffortSeat.tsx';
 export { PersistentTogglePill } from './components/PersistentTogglePill.tsx';
 export { PersistentStatusDock } from './components/PersistentStatusDock.tsx';
 export { PersistentSettingsSection } from './components/PersistentSettingsSection.tsx';
+export { createSessionContextBridge, formatCompactTokens } from './context-bridge.ts';
 export {
   createSessionModelBridge,
   formatCompactEffortLabel,
@@ -58,6 +67,7 @@ interface ModelSeatInjected {
   readonly store: PersistentClientStore;
   readonly getLocale: () => PersistentLocale;
   readonly modelBridge?: SessionModelBridge;
+  readonly contextBridge?: SessionContextBridge;
 }
 
 interface SessionInjected {
@@ -82,6 +92,7 @@ function ModelSeatSlotAdapter({
   store,
   getLocale,
   modelBridge,
+  contextBridge,
 }: ModelSeatSlotProps) {
   return (
     <AstraModelEffortSeat
@@ -90,6 +101,7 @@ function ModelSeatSlotAdapter({
       store={store}
       locale={getLocale()}
       modelBridge={modelBridge}
+      contextBridge={contextBridge}
     />
   );
 }
@@ -167,6 +179,11 @@ interface ModelDirectoriesServiceLike {
 
 interface SessionsServiceLike {
   subagentAddress?(sessionId: SessionId): { mode?: string } | undefined;
+  binding?(sessionId: SessionId): {
+    readonly session?: {
+      readonly projections?: SessionProjectionsLike;
+    };
+  } | undefined;
 }
 
 const DIRECTORY_OPTIONAL_SERVICES = ['remote', 'remote.session', 'remote.models', 'remote.subagents'] as const;
@@ -212,12 +229,14 @@ export function apply(ctx: ClientContext): void {
     const supportsSubagentModel = typeof (getter?.call(scope, 'remote.subagents') as { selectModelByUser?: unknown } | undefined)?.selectModelByUser === 'function';
 
     const bridgeCache = new WeakMap<object, SessionModelBridge>();
+    const contextCache = new WeakMap<object, SessionContextBridge>();
 
     scope.slots.inject('conversation.input.model', () => scope.slots.register({
       name: 'conversation.input.model',
       priority: -100,
       inject: (sessionId: SessionId): ModelSeatInjected => {
         let modelBridge: SessionModelBridge | undefined;
+        let contextBridge: SessionContextBridge | undefined;
         if (models && typeof models.directoryFor === 'function') {
           try {
             const address = sessions?.subagentAddress?.(sessionId);
@@ -234,11 +253,29 @@ export function apply(ctx: ClientContext): void {
             modelBridge = undefined;
           }
         }
+        if (sessions && typeof sessions.binding === 'function') {
+          try {
+            const binding = sessions.binding(sessionId);
+            const projections = binding?.session?.projections;
+            if (projections) {
+              const cachedCtx = contextCache.get(projections);
+              if (cachedCtx) {
+                contextBridge = cachedCtx;
+              } else {
+                contextBridge = createSessionContextBridge(projections);
+                contextCache.set(projections, contextBridge);
+              }
+            }
+          } catch {
+            contextBridge = undefined;
+          }
+        }
         return {
           sessionId,
           store,
           getLocale,
           modelBridge,
+          contextBridge,
         };
       },
     } as never, ModelSeatSlotAdapter));

@@ -5,6 +5,17 @@ All notable changes to `dsh-astra-persistent` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-20
+
+### Added
+- **Enriched Context & Token Telemetry Ring (`AstraContextRing` + `SessionContextBridge`)**:
+  - Embedded a color-coded circular context occupancy ring (`0–50%` Optimal, `50–75%` Moderate, `75–90%` High, `≥90%` Critical) right beside the effort/Ultra/Persistent pill inside `conversation.input.model`, automatically suppressing duplicate bare native rings via `:has(.dsh-astra-ctx-ring)`.
+  - Click-open theme-following telemetry popover showing:
+    - Live occupancy percentage, health badge, active `Ultra`/`∞` mode chips, exact used/window capacity, and remaining headroom.
+    - Multi-segment composition bar and per-category breakdown (`System Prompt`, `Tool Schemas`, `Messages`, `Available`) with exact window shares.
+    - Cumulative session token analytics (`Input` / `Uncached`, `Output` incl. reasoning, `Cache Read` / `Cache Write`, and `KV Cache Hit Rate` progress bar).
+    - One-click **Compact Context (`/compact`)** button wired to a new Host endpoint (`POST /api/plugins/persistent-mode/sessions/:id/compact`) invoking DSH's official `compaction.compactNow` service.
+
 ## [0.4.0] - 2026-12-20
 
 ### Added

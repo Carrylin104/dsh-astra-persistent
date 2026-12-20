@@ -10,6 +10,7 @@ import {
   DEFAULT_PERSISTENT_CONFIG,
   isActivePersistentStatus,
   type ArmPersistentInput,
+  type CompactSessionResult,
   type ExtendPersistentInput,
   type PersistentPluginConfig,
   type PersistentSessionState,
@@ -223,6 +224,23 @@ export class PersistentClientStore {
       enabled,
       ...(effort !== undefined ? { effort } : {}),
     });
+  }
+
+  async compactSession(sessionId: string): Promise<CompactSessionResult> {
+    const res = await this.fetchFn(
+      `${this.baseUrl}/sessions/${encodeURIComponent(sessionId)}/compact`,
+      {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      },
+    );
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(err.error ?? `Context compaction failed (${res.status})`);
+    }
+    return (await res.json()) as CompactSessionResult;
   }
 
   async saveConfig(patch: Partial<PersistentPluginConfig> & { reset?: boolean }): Promise<PersistentPluginConfig> {

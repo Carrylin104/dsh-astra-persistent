@@ -171,6 +171,13 @@ interface SetUltraInput {
     readonly enabled: boolean;
     readonly effort?: string;
 }
+interface CompactSessionResult {
+    readonly ok: boolean;
+    readonly compacted: boolean;
+    readonly shadowedCount?: number;
+    readonly shadowedTokens?: number;
+    readonly message: string;
+}
 interface RecordCheckpointInput {
     readonly summary: string;
     readonly completedItems: readonly string[];
@@ -681,6 +688,7 @@ interface PersistentRuntimeController {
     wakeAgentWithGoal(sessionId: string, goal: string): Promise<boolean>;
     wakeAgentForResume(sessionId: string): Promise<boolean>;
     steerAgent(sessionId: string, instruction: string): Promise<boolean>;
+    compactSession?(sessionId: string): Promise<CompactSessionResult>;
     cancelActiveTurn(sessionId: string, keepInbox?: boolean): void;
     cancelScheduled(sessionId: string): void;
     dispose(): void;
@@ -803,4 +811,4 @@ declare const _default: {
     apply: typeof apply;
 };
 
-export { ABSOLUTE_MAX_DURATION_MINUTES, API_PREFIX, type ArmPersistentInput, Config, type ContinuationDecision, DEFAULT_PERSISTENT_CONFIG, DURATION_PRESETS_MINUTES, type ErrorCategory, type ExtendPersistentInput, type FinishPersistentInput, type FinishPersistentResult, type FormatDurationOptions, MESSAGES, MIN_DURATION_MINUTES, type MessageKey, type NeedInputPayload, type PersistentCheckpoint, type PersistentClockSnapshot, type PersistentFinalReport, type PersistentLocale, PersistentModeService, type PersistentPendingInput, type PersistentPhase, type PersistentPluginConfig, type PersistentRecoveryInfo, type PersistentRuntimeController, type PersistentServiceOptions, type PersistentSessionState, type PersistentSseEvent, type PersistentStatus, type PersistentSteeringEntry, PersistentStorage, type PersistentVerifiedCriterion, type RecordCheckpointInput, type SetUltraInput, type StartPersistentInput, type VerificationStatus, apply, buildUltraSubagentProtocolPrompt, clampDurationMinutes, classifyErrorObject, classifyTurnEndReason, computeBackoffDelayMs, computeTurnFingerprint, createPersistentTools, _default as default, detectBrowserLocale, evaluateStagnation, executePersistentCommand, executeUltraCommand, formatDurationMs, formatPresetMinutes, inject, isActivePersistentStatus, isTerminalPersistentStatus, mountPersistentHttpBridge, name, parseDurationMinutes, sanitizeConfig, sanitizeSessionId, translate, waitForAgentIdle };
+export { ABSOLUTE_MAX_DURATION_MINUTES, API_PREFIX, type ArmPersistentInput, type CompactSessionResult, Config, type ContinuationDecision, DEFAULT_PERSISTENT_CONFIG, DURATION_PRESETS_MINUTES, type ErrorCategory, type ExtendPersistentInput, type FinishPersistentInput, type FinishPersistentResult, type FormatDurationOptions, MESSAGES, MIN_DURATION_MINUTES, type MessageKey, type NeedInputPayload, type PersistentCheckpoint, type PersistentClockSnapshot, type PersistentFinalReport, type PersistentLocale, PersistentModeService, type PersistentPendingInput, type PersistentPhase, type PersistentPluginConfig, type PersistentRecoveryInfo, type PersistentRuntimeController, type PersistentServiceOptions, type PersistentSessionState, type PersistentSseEvent, type PersistentStatus, type PersistentSteeringEntry, PersistentStorage, type PersistentVerifiedCriterion, type RecordCheckpointInput, type SetUltraInput, type StartPersistentInput, type VerificationStatus, apply, buildUltraSubagentProtocolPrompt, clampDurationMinutes, classifyErrorObject, classifyTurnEndReason, computeBackoffDelayMs, computeTurnFingerprint, createPersistentTools, _default as default, detectBrowserLocale, evaluateStagnation, executePersistentCommand, executeUltraCommand, formatDurationMs, formatPresetMinutes, inject, isActivePersistentStatus, isTerminalPersistentStatus, mountPersistentHttpBridge, name, parseDurationMinutes, sanitizeConfig, sanitizeSessionId, translate, waitForAgentIdle };

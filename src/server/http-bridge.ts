@@ -364,6 +364,21 @@ export function mountPersistentHttpBridge(
           sendJson(res, 200, { state, clock: service.getClockSnapshot(sessionId), serverTime: Date.now() });
           return;
         }
+
+        if (method === 'POST' && action === 'compact') {
+          if (typeof controller.compactSession !== 'function') {
+            sendJson(res, 200, {
+              ok: false,
+              compacted: false,
+              message: 'Compaction service is not available on this host.',
+              serverTime: Date.now(),
+            });
+            return;
+          }
+          const result = await controller.compactSession(sessionId);
+          sendJson(res, 200, { ...result, serverTime: Date.now() });
+          return;
+        }
       }
 
       sendJson(res, 404, { error: `Unknown persistent-mode route: ${method} ${subPath}` });

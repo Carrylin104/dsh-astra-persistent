@@ -140,6 +140,13 @@ interface ExtendPersistentInput {
     readonly addMinutes?: number;
     readonly addTurns?: number;
 }
+interface CompactSessionResult {
+    readonly ok: boolean;
+    readonly compacted: boolean;
+    readonly shadowedCount?: number;
+    readonly shadowedTokens?: number;
+    readonly message: string;
+}
 
 /**
  * Bilingual (zh-CN / en-US) copy dictionary for dsh-astra-persistent.
@@ -199,6 +206,7 @@ declare class PersistentClientStore {
     stop(sessionId: string, abortTurn?: boolean): Promise<PersistentSessionState>;
     dismiss(sessionId: string): Promise<PersistentSessionState>;
     setUltra(sessionId: string, enabled: boolean, effort?: string): Promise<PersistentSessionState>;
+    compactSession(sessionId: string): Promise<CompactSessionResult>;
     saveConfig(patch: Partial<PersistentPluginConfig> & {
         reset?: boolean;
     }): Promise<PersistentPluginConfig>;
@@ -213,6 +221,74 @@ declare class PersistentClientStore {
     private ensureTickTimer;
     private emit;
 }
+
+/**
+ * Client-side reactive bridge for DSH session token & context projections:
+ * - `contextPressure` (projectedTokens, pressureTokens, contextWindow)
+ * - `contextBreakdown` (systemTokens, toolsTokens, messageTokens)
+ * - `tokenUsage` (uncachedInputTokens, outputTokens, cacheReadTokens, cacheWriteTokens)
+ *
+ * Uses structural caching so React 19 `useSyncExternalStore` stays referentially
+ * stable and never triggers unnecessary re-renders.
+ */
+type ContextHealthLevel = 'idle' | 'healthy' | 'moderate' | 'high' | 'critical';
+interface ContextBreakdownStats {
+    readonly systemTokens: number;
+    readonly toolsTokens: number;
+    readonly messageTokens: number;
+    readonly totalTokens: number;
+    /** Width percentages relative to the full context window (sum === occupancy percent). */
+    readonly systemWidthPct: number;
+    readonly toolsWidthPct: number;
+    readonly messageWidthPct: number;
+}
+interface CumulativeUsageStats {
+    readonly uncachedInputTokens: number;
+    readonly outputTokens: number;
+    readonly cacheReadTokens: number;
+    readonly cacheWriteTokens: number;
+    readonly totalInputTokens: number;
+    readonly totalTokens: number;
+    /** Percentage of total input served from KV cache (0..100, 1 decimal), or null when no input yet. */
+    readonly cacheHitRate: number | null;
+}
+interface SessionContextSnapshot {
+    readonly available: boolean;
+    readonly hasOccupancy: boolean;
+    readonly percent: number;
+    readonly usedTokens: number | null;
+    readonly contextWindow: number | null;
+    readonly remainingTokens: number | null;
+    readonly pressureTokens: number | null;
+    readonly projectedTokens: number | null;
+    readonly health: ContextHealthLevel;
+    readonly breakdown: ContextBreakdownStats | null;
+    readonly usage: CumulativeUsageStats | null;
+}
+interface SessionContextBridge {
+    getSnapshot(): SessionContextSnapshot;
+    subscribe(listener: () => void): () => void;
+}
+interface ProjectionFaceLike<T = unknown> {
+    getSnapshot(): T | undefined;
+    subscribe(listener: () => void): () => void;
+}
+interface SessionProjectionsLike {
+    faceOf?(key: string): ProjectionFaceLike | undefined;
+}
+declare function formatCompactTokens(value: number): string;
+declare function createSessionContextBridge(projections: SessionProjectionsLike | null | undefined): SessionContextBridge;
+
+interface AstraContextRingProps {
+    readonly sessionId: string;
+    readonly store: PersistentClientStore;
+    readonly locale: PersistentLocale;
+    readonly contextBridge?: SessionContextBridge;
+    readonly modelName?: string;
+    readonly open?: boolean;
+    readonly onOpenChange?: (open: boolean) => void;
+}
+declare function AstraContextRing({ sessionId, store, locale, contextBridge, modelName, open: controlledOpen, onOpenChange, }: AstraContextRingProps): react.JSX.Element;
 
 /**
  * GPT-6.3 Astra style Liquid Metaball + Cosmic Starfield Slider.
@@ -365,8 +441,9 @@ interface AstraModelEffortSeatProps {
     readonly store: PersistentClientStore;
     readonly locale: PersistentLocale;
     readonly modelBridge?: SessionModelBridge;
+    readonly contextBridge?: SessionContextBridge;
 }
-declare function AstraModelEffortSeat({ sessionId, locked, store, locale, modelBridge, }: AstraModelEffortSeatProps): react.JSX.Element;
+declare function AstraModelEffortSeat({ sessionId, locked, store, locale, modelBridge, contextBridge, }: AstraModelEffortSeatProps): react.JSX.Element;
 
 interface PersistentTogglePillProps {
     readonly sessionId: string;
@@ -420,4 +497,4 @@ declare function PersistentSettingsSection({ store, locale }: PersistentSettings
 declare const inject: readonly ["slots"];
 declare function apply(ctx: Context): void;
 
-export { AstraCosmicSlider, AstraModelEffortSeat, PersistentClientStore, PersistentSettingsSection, PersistentStatusDock, PersistentTogglePill, ULTRA_STOP_ID, apply, createSessionModelBridge, formatCompactEffortLabel, formatEffortLabel, inferMainstreamEfforts, inject, resolveUltraEffortId };
+export { AstraContextRing, AstraCosmicSlider, AstraModelEffortSeat, PersistentClientStore, PersistentSettingsSection, PersistentStatusDock, PersistentTogglePill, ULTRA_STOP_ID, apply, createSessionContextBridge, createSessionModelBridge, formatCompactEffortLabel, formatCompactTokens, formatEffortLabel, inferMainstreamEfforts, inject, resolveUltraEffortId };

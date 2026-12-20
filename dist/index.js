@@ -746,6 +746,20 @@ function mountPersistentHttpBridge(webServer, service, controller) {
           sendJson(res, 200, { state, clock: service.getClockSnapshot(sessionId), serverTime: Date.now() });
           return;
         }
+        if (method === "POST" && action === "compact") {
+          if (typeof controller.compactSession !== "function") {
+            sendJson(res, 200, {
+              ok: false,
+              compacted: false,
+              message: "Compaction service is not available on this host.",
+              serverTime: Date.now()
+            });
+            return;
+          }
+          const result = await controller.compactSession(sessionId);
+          sendJson(res, 200, { ...result, serverTime: Date.now() });
+          return;
+        }
       }
       sendJson(res, 404, { error: `Unknown persistent-mode route: ${method} ${subPath}` });
     } catch (error) {
@@ -1141,6 +1155,49 @@ ${instruction}`
         return true;
       } catch {
         return false;
+      }
+    },
+    async compactSession(sessionId) {
+      const agent = resolveAgent(sessionId);
+      if (!agent) {
+        return { ok: false, compacted: false, message: "No active agent for this session yet." };
+      }
+      if (agent.status === "running") {
+        return { ok: false, compacted: false, message: "Agent is currently running; wait until idle before compacting." };
+      }
+      const compaction = ctx.get?.("compaction");
+      if (!compaction || typeof compaction.compactNow !== "function" && typeof compaction.compact !== "function") {
+        return { ok: false, compacted: false, message: "Compaction service is not enabled on this host." };
+      }
+      try {
+        if (typeof compaction.compactNow === "function") {
+          const ac = new AbortController();
+          const result = await compaction.compactNow(agent, ac.signal);
+          if (result === null) {
+            return { ok: true, compacted: false, message: "No compactable history yet." };
+          }
+          const shadowedCount = Array.isArray(result.shadowedSeqs) ? result.shadowedSeqs.length : void 0;
+          const shadowedTokens = typeof result.shadowedTokenCount === "number" ? result.shadowedTokenCount : void 0;
+          return {
+            ok: true,
+            compacted: true,
+            shadowedCount,
+            shadowedTokens,
+            message: shadowedCount !== void 0 && shadowedTokens !== void 0 ? `Compacted ${shadowedCount} items (~${Math.round(shadowedTokens)} tokens)` : "Context compacted."
+          };
+        }
+        await compaction.compact(agent);
+        return { ok: true, compacted: true, message: "Context compacted." };
+      } catch (error) {
+        const code = error?.code;
+        if (code === "busy") {
+          return { ok: false, compacted: false, message: "Compaction busy or agent not idle." };
+        }
+        return {
+          ok: false,
+          compacted: false,
+          message: error instanceof Error ? error.message : String(error)
+        };
       }
     },
     cancelActiveTurn(sessionId, keepInbox = true) {

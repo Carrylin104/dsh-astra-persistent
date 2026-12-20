@@ -5,6 +5,10 @@ import { PersistentSettingsSection } from '../../src/client/components/Persisten
 import { PersistentStatusDock } from '../../src/client/components/PersistentStatusDock.tsx';
 import { PersistentTogglePill } from '../../src/client/components/PersistentTogglePill.tsx';
 import {
+  createSessionContextBridge,
+  formatCompactTokens,
+} from '../../src/client/context-bridge.ts';
+import {
   createSessionModelBridge,
   inferMainstreamEfforts,
   resolveUltraEffortId,
@@ -661,6 +665,99 @@ describe('Persistent Mode Web UI components', () => {
     await waitFor(() => {
       expect(ultraCalls).toContain(false);
       expect(effortBtn.textContent).toBe('Max');
+    });
+
+    store.dispose();
+  });
+
+  it('AstraContextRing renders enriched context breakdown, KV cache hit rate, and one-click compact action', async () => {
+    expect(formatCompactTokens(842)).toBe('842');
+    expect(formatCompactTokens(31_240)).toBe('31.2K');
+    expect(formatCompactTokens(128_000)).toBe('128K');
+    expect(formatCompactTokens(1_420_000)).toBe('1.42M');
+
+    const faces: Record<string, unknown> = {
+      contextPressure: { projectedTokens: 31_200, pressureTokens: 30_800, contextWindow: 128_000 },
+      contextBreakdown: { systemTokens: 4_200, toolsTokens: 8_100, messageTokens: 18_900 },
+      tokenUsage: {
+        uncachedInputTokens: 21_800,
+        outputTokens: 18_400,
+        cacheReadTokens: 120_500,
+        cacheWriteTokens: 12_100,
+      },
+    };
+
+    const ctxBridge = createSessionContextBridge({
+      faceOf: (key: string) => ({
+        getSnapshot: () => faces[key],
+        subscribe: () => () => {},
+      }),
+    });
+
+    const snap = ctxBridge.getSnapshot();
+    expect(snap.percent).toBe(24);
+    expect(snap.health).toBe('healthy');
+    expect(snap.remainingTokens).toBe(96_800);
+    expect(snap.usage?.cacheHitRate).toBeCloseTo(78, 0);
+    // Structural snapshot caching returns identical reference
+    expect(ctxBridge.getSnapshot()).toBe(snap);
+
+    let compactCalled = false;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/compact') && init?.method === 'POST') {
+        compactCalled = true;
+        return new Response(JSON.stringify({
+          ok: true,
+          compacted: true,
+          shadowedCount: 14,
+          shadowedTokens: 42_300,
+          message: 'Compacted 14 items (~42300 tokens)',
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        config: DEFAULT_PERSISTENT_CONFIG,
+        state: makeState({ status: 'inactive', goal: '' }),
+        serverTime: Date.now(),
+      }), { status: 200 });
+    });
+
+    const store = new PersistentClientStore({
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      enableSse: false,
+    });
+    store.hydrateForTest(makeState({ status: 'inactive', goal: '', ultraMode: true }));
+
+    const { container } = render(
+      <AstraModelEffortSeat
+        sessionId="sess-ui-1"
+        store={store}
+        locale="zh"
+        contextBridge={ctxBridge}
+      />,
+    );
+
+    const ringBtn = container.querySelector('[data-astra-context-trigger]') as HTMLButtonElement;
+    expect(ringBtn).toBeTruthy();
+    expect(ringBtn.textContent).toContain('24%');
+
+    // Open enriched context telemetry popover
+    fireEvent.click(ringBtn);
+    const pop = document.querySelector('[data-astra-context-popover]') as HTMLElement;
+    expect(pop).toBeTruthy();
+    expect(pop.textContent).toContain('24%');
+    expect(pop.textContent).toContain('充裕');
+    expect(pop.textContent).toContain('系统提示词');
+    expect(pop.textContent).toContain('工具定义');
+    expect(pop.textContent).toContain('对话消息');
+    expect(pop.textContent).toContain('缓存命中率');
+    expect(pop.textContent).toContain('Ultra');
+
+    // Trigger one-click /compact
+    const compactBtn = pop.querySelector('[data-astra-context-compact]') as HTMLButtonElement;
+    fireEvent.click(compactBtn);
+    await waitFor(() => {
+      expect(compactCalled).toBe(true);
+      expect(pop.textContent).toContain('已压缩 14 条历史');
     });
 
     store.dispose();

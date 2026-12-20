@@ -31,6 +31,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // src/client/index.tsx
 var client_exports = {};
 __export(client_exports, {
+  AstraContextRing: () => AstraContextRing,
   AstraCosmicSlider: () => AstraCosmicSlider,
   AstraModelEffortSeat: () => AstraModelEffortSeat,
   PersistentClientStore: () => PersistentClientStore,
@@ -39,8 +40,10 @@ __export(client_exports, {
   PersistentTogglePill: () => PersistentTogglePill,
   ULTRA_STOP_ID: () => ULTRA_STOP_ID,
   apply: () => apply,
+  createSessionContextBridge: () => createSessionContextBridge,
   createSessionModelBridge: () => createSessionModelBridge,
   formatCompactEffortLabel: () => formatCompactEffortLabel,
+  formatCompactTokens: () => formatCompactTokens,
   formatEffortLabel: () => formatEffortLabel,
   inferMainstreamEfforts: () => inferMainstreamEfforts,
   inject: () => inject,
@@ -1541,12 +1544,939 @@ function translate(locale, key, params) {
 }
 
 // src/client/components/AstraModelEffortSeat.tsx
-var import_react4 = require("react");
-var import_react_dom2 = require("react-dom");
+var import_react5 = require("react");
+var import_react_dom3 = require("react-dom");
+
+// src/client/components/AstraContextRing.tsx
+var import_react2 = require("react");
+var import_react_dom = require("react-dom");
+
+// src/shared/types.ts
+var DEFAULT_PERSISTENT_CONFIG = {
+  defaultDurationMinutes: 60,
+  maxDurationMinutes: 1440,
+  maxTurns: 40,
+  wrapUpLeadMinutes: 10,
+  wrapUpLeadRatio: 0.15,
+  requireSelfAudit: true,
+  cooldownMs: 3e3,
+  maxConsecutiveErrors: 5,
+  maxStagnantTurns: 3,
+  baseRetryDelayMs: 5e3,
+  maxRetryDelayMs: 12e4,
+  resumeOnStartup: false,
+  enableBrowserNotifications: true
+};
+function isActivePersistentStatus(status) {
+  return status === "armed" || status === "running" || status === "paused_user" || status === "paused_need_input" || status === "recovering";
+}
+function isTerminalPersistentStatus(status) {
+  return status === "completed" || status === "stopped_budget" || status === "stopped_circuit_breaker" || status === "stopped_user";
+}
+
+// src/client/context-bridge.ts
+var EMPTY_CONTEXT_SNAPSHOT = {
+  available: false,
+  hasOccupancy: false,
+  percent: 0,
+  usedTokens: null,
+  contextWindow: null,
+  remainingTokens: null,
+  pressureTokens: null,
+  projectedTokens: null,
+  health: "idle",
+  breakdown: null,
+  usage: null
+};
+function formatCompactTokens(value) {
+  if (!Number.isFinite(value) || value <= 0) return "0";
+  if (value < 1e3) return String(Math.round(value));
+  if (value < 1e6) {
+    const k = value / 1e3;
+    return k >= 100 ? `${Math.round(k)}K` : `${Math.round(k * 10) / 10}K`;
+  }
+  const m = value / 1e6;
+  return m >= 100 ? `${Math.round(m)}M` : `${Math.round(m * 100) / 100}M`;
+}
+function classifyContextHealth(percent, hasOccupancy) {
+  if (!hasOccupancy) return "idle";
+  if (percent >= 90) return "critical";
+  if (percent >= 75) return "high";
+  if (percent >= 50) return "moderate";
+  return "healthy";
+}
+function safeNumber(v) {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+}
+function createSessionContextBridge(projections) {
+  if (!projections || typeof projections.faceOf !== "function") {
+    return {
+      getSnapshot: () => EMPTY_CONTEXT_SNAPSHOT,
+      subscribe: () => () => {
+      }
+    };
+  }
+  let pressureFace;
+  let breakdownFace;
+  let usageFace;
+  try {
+    pressureFace = projections.faceOf("contextPressure");
+    breakdownFace = projections.faceOf("contextBreakdown");
+    usageFace = projections.faceOf("tokenUsage");
+  } catch {
+  }
+  let cachedRefs = [null, null, null];
+  let cachedKey = "";
+  let cachedSnap = {
+    ...EMPTY_CONTEXT_SNAPSHOT,
+    available: true
+  };
+  const getSnapshot = () => {
+    const rawPressure = pressureFace?.getSnapshot();
+    const rawBreakdown = breakdownFace?.getSnapshot();
+    const rawUsage = usageFace?.getSnapshot();
+    if (rawPressure === cachedRefs[0] && rawBreakdown === cachedRefs[1] && rawUsage === cachedRefs[2] && cachedKey !== "") {
+      return cachedSnap;
+    }
+    const pressureTokens = safeNumber(rawPressure?.pressureTokens);
+    const projectedTokens = safeNumber(rawPressure?.projectedTokens);
+    const contextWindow = safeNumber(rawPressure?.contextWindow);
+    const usedTokens = projectedTokens ?? pressureTokens;
+    const hasOccupancy = usedTokens !== null && contextWindow !== null && contextWindow > 0;
+    const percent = hasOccupancy ? Math.min(100, Math.round(usedTokens / contextWindow * 100)) : 0;
+    const remainingTokens = hasOccupancy ? Math.max(0, contextWindow - usedTokens) : null;
+    let breakdown = null;
+    if (rawBreakdown && typeof rawBreakdown === "object") {
+      const systemTokens = safeNumber(rawBreakdown.systemTokens) ?? 0;
+      const toolsTokens = safeNumber(rawBreakdown.toolsTokens) ?? 0;
+      const messageTokens = safeNumber(rawBreakdown.messageTokens) ?? 0;
+      const totalTokens = systemTokens + toolsTokens + messageTokens;
+      if (totalTokens > 0) {
+        const scale = hasOccupancy ? percent : 0;
+        breakdown = {
+          systemTokens,
+          toolsTokens,
+          messageTokens,
+          totalTokens,
+          systemWidthPct: scale * (systemTokens / totalTokens),
+          toolsWidthPct: scale * (toolsTokens / totalTokens),
+          messageWidthPct: scale * (messageTokens / totalTokens)
+        };
+      }
+    }
+    let usage = null;
+    if (rawUsage && typeof rawUsage === "object") {
+      const uncachedInputTokens = safeNumber(rawUsage.uncachedInputTokens) ?? 0;
+      const outputTokens = safeNumber(rawUsage.outputTokens) ?? 0;
+      const cacheReadTokens = safeNumber(rawUsage.cacheReadTokens) ?? 0;
+      const cacheWriteTokens = safeNumber(rawUsage.cacheWriteTokens) ?? 0;
+      const totalInputTokens = uncachedInputTokens + cacheReadTokens + cacheWriteTokens;
+      const totalTokens = totalInputTokens + outputTokens;
+      if (totalTokens > 0) {
+        usage = {
+          uncachedInputTokens,
+          outputTokens,
+          cacheReadTokens,
+          cacheWriteTokens,
+          totalInputTokens,
+          totalTokens,
+          cacheHitRate: totalInputTokens > 0 ? Math.round(cacheReadTokens / totalInputTokens * 1e3) / 10 : null
+        };
+      }
+    }
+    const nextSnap = {
+      available: true,
+      hasOccupancy,
+      percent,
+      usedTokens,
+      contextWindow,
+      remainingTokens,
+      pressureTokens,
+      projectedTokens,
+      health: classifyContextHealth(percent, hasOccupancy),
+      breakdown,
+      usage
+    };
+    const nextKey = JSON.stringify(nextSnap);
+    cachedRefs = [rawPressure, rawBreakdown, rawUsage];
+    if (nextKey === cachedKey) {
+      return cachedSnap;
+    }
+    cachedKey = nextKey;
+    cachedSnap = nextSnap;
+    return cachedSnap;
+  };
+  return {
+    getSnapshot,
+    subscribe: (listener) => {
+      const unsubs = [];
+      if (pressureFace?.subscribe) unsubs.push(pressureFace.subscribe(listener));
+      if (breakdownFace?.subscribe) unsubs.push(breakdownFace.subscribe(listener));
+      if (usageFace?.subscribe) unsubs.push(usageFace.subscribe(listener));
+      return () => {
+        for (const fn of unsubs) {
+          try {
+            fn();
+          } catch {
+          }
+        }
+      };
+    }
+  };
+}
+
+// src/client/store.ts
+var import_react = require("react");
+function makeInactive(sessionId, config) {
+  return {
+    sessionId,
+    goal: "",
+    status: "inactive",
+    phase: "planning",
+    budgetMs: config.defaultDurationMinutes * 6e4,
+    totalPausedMs: 0,
+    turnCount: 0,
+    maxTurns: config.maxTurns,
+    requireSelfAudit: config.requireSelfAudit,
+    auditRequested: false,
+    checkpoints: [],
+    steeringHistory: [],
+    consecutiveErrors: 0,
+    stagnationCount: 0,
+    updatedAt: 0
+  };
+}
+var PersistentClientStore = class {
+  baseUrl;
+  fetchFn;
+  enableSse;
+  getLocale;
+  config = { ...DEFAULT_PERSISTENT_CONFIG };
+  sessions = /* @__PURE__ */ new Map();
+  fetchedSessions = /* @__PURE__ */ new Set();
+  activeSessionsCache = [];
+  configLoaded = false;
+  serverOffsetMs = 0;
+  listeners = /* @__PURE__ */ new Set();
+  eventSource = null;
+  reconnectTimer = null;
+  reconnectAttempt = 0;
+  disposed = false;
+  // Shared 1-second clock tick for smooth countdown rendering
+  tickNow = Date.now();
+  tickTimer = null;
+  tickListeners = /* @__PURE__ */ new Set();
+  constructor(options = {}) {
+    this.baseUrl = (options.baseUrl ?? "/api/plugins/persistent-mode").replace(/\/$/, "");
+    this.fetchFn = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+    this.enableSse = options.enableSse ?? typeof EventSource !== "undefined";
+    this.getLocale = options.getLocale ?? (() => detectBrowserLocale());
+    if (this.enableSse) {
+      this.connectSse();
+    }
+  }
+  subscribe = (listener) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  subscribeTick = (listener) => {
+    this.tickListeners.add(listener);
+    this.ensureTickTimer();
+    return () => {
+      this.tickListeners.delete(listener);
+      if (this.tickListeners.size === 0 && this.tickTimer !== null) {
+        clearInterval(this.tickTimer);
+        this.tickTimer = null;
+      }
+    };
+  };
+  getAdjustedNow = () => this.tickNow + this.serverOffsetMs;
+  getConfigSnapshot = () => this.config;
+  getActiveSessionsSnapshot = () => this.activeSessionsCache;
+  getSessionSnapshot = (sessionId) => {
+    const existing = this.sessions.get(sessionId);
+    if (existing) return existing;
+    const fallback = makeInactive(sessionId, this.config);
+    this.sessions.set(sessionId, fallback);
+    return fallback;
+  };
+  ensureSessionLoaded(sessionId) {
+    if (!sessionId || this.fetchedSessions.has(sessionId) || this.disposed) return;
+    this.fetchedSessions.add(sessionId);
+    void this.fetchSession(sessionId);
+  }
+  ensureConfigLoaded() {
+    if (this.configLoaded || this.disposed) return;
+    this.configLoaded = true;
+    void this.fetchConfig();
+  }
+  async fetchConfig() {
+    try {
+      const res = await this.fetchFn(`${this.baseUrl}/config`, { credentials: "same-origin" });
+      if (!res.ok) return this.config;
+      const data = await res.json();
+      if (typeof data.serverTime === "number") {
+        this.serverOffsetMs = data.serverTime - Date.now();
+      }
+      if (data.config) {
+        this.config = data.config;
+        this.emit();
+      }
+    } catch {
+    }
+    return this.config;
+  }
+  async fetchSession(sessionId) {
+    try {
+      const res = await this.fetchFn(
+        `${this.baseUrl}/sessions/${encodeURIComponent(sessionId)}`,
+        { credentials: "same-origin" }
+      );
+      if (!res.ok) return this.getSessionSnapshot(sessionId);
+      const data = await res.json();
+      if (typeof data.serverTime === "number") {
+        this.serverOffsetMs = data.serverTime - Date.now();
+      }
+      if (data.state) {
+        this.applySessionState(data.state, false);
+      }
+    } catch {
+    }
+    return this.getSessionSnapshot(sessionId);
+  }
+  async fetchActiveSessions() {
+    try {
+      const res = await this.fetchFn(`${this.baseUrl}/sessions?active=true`, {
+        credentials: "same-origin"
+      });
+      if (!res.ok) return this.activeSessionsCache;
+      const data = await res.json();
+      if (typeof data.serverTime === "number") {
+        this.serverOffsetMs = data.serverTime - Date.now();
+      }
+      if (Array.isArray(data.sessions)) {
+        for (const s of data.sessions) {
+          this.sessions.set(s.sessionId, s);
+        }
+        this.rebuildActiveCache();
+        this.emit();
+      }
+    } catch {
+    }
+    return this.activeSessionsCache;
+  }
+  async arm(sessionId, input = {}) {
+    return this.postSessionAction(sessionId, "arm", input);
+  }
+  async start(sessionId, input = {}) {
+    return this.postSessionAction(sessionId, "start", input);
+  }
+  async pause(sessionId, abortTurn = false) {
+    return this.postSessionAction(sessionId, "pause", { abortTurn });
+  }
+  async resume(sessionId, wake = true) {
+    return this.postSessionAction(sessionId, "resume", { wake });
+  }
+  async extend(sessionId, input) {
+    return this.postSessionAction(sessionId, "extend", input);
+  }
+  async steer(sessionId, instruction) {
+    return this.postSessionAction(sessionId, "steer", { instruction, dispatch: true });
+  }
+  async stop(sessionId, abortTurn = false) {
+    return this.postSessionAction(sessionId, "stop", { abortTurn });
+  }
+  async dismiss(sessionId) {
+    return this.postSessionAction(sessionId, "dismiss", {});
+  }
+  async setUltra(sessionId, enabled, effort) {
+    return this.postSessionAction(sessionId, "ultra", {
+      enabled,
+      ...effort !== void 0 ? { effort } : {}
+    });
+  }
+  async compactSession(sessionId) {
+    const res = await this.fetchFn(
+      `${this.baseUrl}/sessions/${encodeURIComponent(sessionId)}/compact`,
+      {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: "{}"
+      }
+    );
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error ?? `Context compaction failed (${res.status})`);
+    }
+    return await res.json();
+  }
+  async saveConfig(patch) {
+    const res = await this.fetchFn(`${this.baseUrl}/config`, {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error ?? `Failed to update config (${res.status})`);
+    }
+    const data = await res.json();
+    if (typeof data.serverTime === "number") {
+      this.serverOffsetMs = data.serverTime - Date.now();
+    }
+    this.config = data.config;
+    this.emit();
+    return this.config;
+  }
+  /** Direct state injection helper useful for tests. */
+  hydrateForTest(state, config) {
+    if (config) this.config = config;
+    this.fetchedSessions.add(state.sessionId);
+    this.applySessionState(state, false);
+  }
+  dispose() {
+    this.disposed = true;
+    if (this.eventSource) {
+      this.eventSource.close();
+      this.eventSource = null;
+    }
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.tickTimer !== null) {
+      clearInterval(this.tickTimer);
+      this.tickTimer = null;
+    }
+    this.listeners.clear();
+    this.tickListeners.clear();
+  }
+  async postSessionAction(sessionId, action, body) {
+    const res = await this.fetchFn(
+      `${this.baseUrl}/sessions/${encodeURIComponent(sessionId)}/${action}`,
+      {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }
+    );
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error ?? `Persistent action "${action}" failed (${res.status})`);
+    }
+    const data = await res.json();
+    if (typeof data.serverTime === "number") {
+      this.serverOffsetMs = data.serverTime - Date.now();
+    }
+    this.applySessionState(data.state, false);
+    return data.state;
+  }
+  applySessionState(next, allowNotify) {
+    const prev = this.sessions.get(next.sessionId);
+    this.sessions.set(next.sessionId, next);
+    this.rebuildActiveCache();
+    this.emit();
+    if (allowNotify && prev && prev.status !== next.status) {
+      this.maybeNotifyTransition(prev.status, next);
+    }
+  }
+  maybeNotifyTransition(prevStatus, next) {
+    if (!this.config.enableBrowserNotifications) return;
+    if (prevStatus !== "running" && prevStatus !== "recovering") return;
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    const locale = this.getLocale();
+    if (next.status === "completed") {
+      new Notification(translate(locale, "notify.completedTitle"), {
+        body: next.finalReport?.summary ?? next.goal
+      });
+    } else if (next.status === "paused_need_input") {
+      new Notification(translate(locale, "notify.needInputTitle"), {
+        body: next.pendingInput?.question ?? next.goal
+      });
+    } else if (next.status === "stopped_budget" || next.status === "stopped_circuit_breaker") {
+      new Notification(translate(locale, "notify.stoppedTitle"), {
+        body: next.stopReason ?? next.goal
+      });
+    }
+  }
+  rebuildActiveCache() {
+    this.activeSessionsCache = [...this.sessions.values()].filter((s) => isActivePersistentStatus(s.status)).sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+  connectSse() {
+    if (this.disposed || typeof EventSource === "undefined") return;
+    try {
+      const es = new EventSource(`${this.baseUrl}/events`, { withCredentials: true });
+      this.eventSource = es;
+      es.onopen = () => {
+        this.reconnectAttempt = 0;
+      };
+      es.onmessage = (event) => {
+        if (this.disposed) return;
+        try {
+          const parsed = JSON.parse(event.data);
+          if (typeof parsed.serverTime === "number") {
+            this.serverOffsetMs = parsed.serverTime - Date.now();
+          }
+          if (parsed.type === "config") {
+            this.config = parsed.config;
+            this.configLoaded = true;
+            this.emit();
+          } else if (parsed.type === "state") {
+            this.fetchedSessions.add(parsed.sessionId);
+            this.applySessionState(parsed.state, true);
+          }
+        } catch {
+        }
+      };
+      es.onerror = () => {
+        es.close();
+        if (this.eventSource === es) {
+          this.eventSource = null;
+        }
+        if (this.disposed) return;
+        const delay = Math.min(3e4, 1500 * Math.pow(2, this.reconnectAttempt));
+        this.reconnectAttempt += 1;
+        this.reconnectTimer = setTimeout(() => {
+          this.reconnectTimer = null;
+          this.connectSse();
+        }, delay);
+      };
+    } catch {
+    }
+  }
+  ensureTickTimer() {
+    if (this.tickTimer !== null || this.disposed) return;
+    this.tickNow = Date.now();
+    this.tickTimer = setInterval(() => {
+      this.tickNow = Date.now();
+      for (const listener of this.tickListeners) {
+        listener();
+      }
+    }, 1e3);
+  }
+  emit() {
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+};
+function usePersistentSession(store, sessionId) {
+  (0, import_react.useEffect)(() => {
+    store.ensureConfigLoaded();
+    store.ensureSessionLoaded(sessionId);
+  }, [store, sessionId]);
+  return (0, import_react.useSyncExternalStore)(
+    store.subscribe,
+    () => store.getSessionSnapshot(sessionId),
+    () => store.getSessionSnapshot(sessionId)
+  );
+}
+function usePersistentConfig(store) {
+  (0, import_react.useEffect)(() => {
+    store.ensureConfigLoaded();
+  }, [store]);
+  return (0, import_react.useSyncExternalStore)(
+    store.subscribe,
+    store.getConfigSnapshot,
+    store.getConfigSnapshot
+  );
+}
+function useActivePersistentSessions(store) {
+  (0, import_react.useEffect)(() => {
+    void store.fetchActiveSessions();
+  }, [store]);
+  return (0, import_react.useSyncExternalStore)(
+    store.subscribe,
+    store.getActiveSessionsSnapshot,
+    store.getActiveSessionsSnapshot
+  );
+}
+function useLiveNow(store, active) {
+  const subscribe = active ? store.subscribeTick : noopSubscribe;
+  return (0, import_react.useSyncExternalStore)(subscribe, store.getAdjustedNow, store.getAdjustedNow);
+}
+function noopSubscribe() {
+  return () => {
+  };
+}
+
+// src/client/components/AstraContextRing.tsx
+var import_jsx_runtime = require("react/jsx-runtime");
+var RING_RADIUS = 5.6;
+var RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+function healthLabel(health, locale) {
+  if (locale === "zh") {
+    switch (health) {
+      case "critical":
+        return "\u4E34\u754C";
+      case "high":
+        return "\u504F\u9AD8";
+      case "moderate":
+        return "\u9002\u4E2D";
+      case "healthy":
+        return "\u5145\u88D5";
+      default:
+        return "\u5F85\u547D";
+    }
+  }
+  switch (health) {
+    case "critical":
+      return "Critical";
+    case "high":
+      return "High";
+    case "moderate":
+      return "Moderate";
+    case "healthy":
+      return "Optimal";
+    default:
+      return "Ready";
+  }
+}
+function AstraContextRing({
+  sessionId,
+  store,
+  locale,
+  contextBridge,
+  modelName,
+  open: controlledOpen,
+  onOpenChange
+}) {
+  const snap = (0, import_react2.useSyncExternalStore)(
+    (0, import_react2.useCallback)(
+      (listener) => contextBridge ? contextBridge.subscribe(listener) : () => {
+      },
+      [contextBridge]
+    ),
+    () => contextBridge ? contextBridge.getSnapshot() : EMPTY_CONTEXT_SNAPSHOT,
+    () => contextBridge ? contextBridge.getSnapshot() : EMPTY_CONTEXT_SNAPSHOT
+  );
+  const persistentState = usePersistentSession(store, sessionId);
+  const [uncontrolledOpen, setUncontrolledOpen] = (0, import_react2.useState)(false);
+  const open = controlledOpen !== void 0 ? controlledOpen : uncontrolledOpen;
+  const setOpen = (0, import_react2.useCallback)((next) => {
+    const resolved = typeof next === "function" ? next(open) : next;
+    if (controlledOpen === void 0) setUncontrolledOpen(resolved);
+    onOpenChange?.(resolved);
+  }, [open, controlledOpen, onOpenChange]);
+  const [compacting, setCompacting] = (0, import_react2.useState)(false);
+  const [compactFeedback, setCompactFeedback] = (0, import_react2.useState)(null);
+  const [coords, setCoords] = (0, import_react2.useState)({ bottom: 64, left: 16 });
+  const triggerRef = (0, import_react2.useRef)(null);
+  const popoverRef = (0, import_react2.useRef)(null);
+  (0, import_react2.useEffect)(() => {
+    if (!open) setCompactFeedback(null);
+  }, [open]);
+  (0, import_react2.useLayoutEffect)(() => {
+    if (!open || !triggerRef.current) return;
+    const syncPosition = () => {
+      const el = triggerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const popWidth = 276;
+      const left = Math.max(12, Math.min(window.innerWidth - popWidth - 12, rect.right - popWidth));
+      const bottom = Math.max(12, window.innerHeight - rect.top + 8);
+      setCoords((prev) => Math.abs(prev.bottom - bottom) < 0.5 && Math.abs(prev.left - left) < 0.5 ? prev : { bottom, left });
+    };
+    syncPosition();
+    const rafId = typeof requestAnimationFrame === "function" ? requestAnimationFrame(syncPosition) : 0;
+    window.addEventListener("resize", syncPosition);
+    window.addEventListener("scroll", syncPosition, true);
+    return () => {
+      if (rafId && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", syncPosition);
+      window.removeEventListener("scroll", syncPosition, true);
+    };
+  }, [open, snap.hasOccupancy, snap.usage !== null, compactFeedback !== null]);
+  (0, import_react2.useEffect)(() => {
+    if (!open) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    const onPointerDown = (e) => {
+      const target = e.target;
+      if (!target) return;
+      if (triggerRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [open, setOpen]);
+  const handleCompact = async () => {
+    if (compacting) return;
+    setCompacting(true);
+    setCompactFeedback(null);
+    try {
+      const res = await store.compactSession(sessionId);
+      if (res.compacted) {
+        const msg = locale === "zh" ? res.shadowedCount !== void 0 && res.shadowedTokens !== void 0 ? `\u5DF2\u538B\u7F29 ${res.shadowedCount} \u6761\u5386\u53F2\uFF08\u91CA\u653E ~${formatCompactTokens(res.shadowedTokens)} tokens\uFF09` : "\u4E0A\u4E0B\u6587\u5DF2\u538B\u7F29" : res.message;
+        setCompactFeedback({ ok: true, text: msg });
+      } else {
+        const msg = locale === "zh" && res.ok ? "\u5F53\u524D\u6682\u65E0\u53EF\u538B\u7F29\u7684\u5386\u53F2\u6D88\u606F" : res.message;
+        setCompactFeedback({ ok: res.ok, text: msg });
+      }
+    } catch (err) {
+      setCompactFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : String(err)
+      });
+    } finally {
+      setCompacting(false);
+    }
+  };
+  const zh = locale === "zh";
+  const strokeDash = snap.hasOccupancy ? `${RING_CIRCUMFERENCE * Math.max(2, snap.percent) / 100} ${RING_CIRCUMFERENCE}` : `0 ${RING_CIRCUMFERENCE}`;
+  const tooltipText = (() => {
+    if (!snap.hasOccupancy || snap.usedTokens === null || snap.contextWindow === null) {
+      return zh ? "\u67E5\u770B\u4E0A\u4E0B\u6587\u4E0E Token \u7528\u91CF" : "Inspect context & token usage";
+    }
+    const base = zh ? `\u4E0A\u4E0B\u6587 ${formatCompactTokens(snap.usedTokens)} / ${formatCompactTokens(snap.contextWindow)} (${snap.percent}%)` : `Context ${formatCompactTokens(snap.usedTokens)} / ${formatCompactTokens(snap.contextWindow)} (${snap.percent}%)`;
+    if (snap.usage?.cacheHitRate !== null && snap.usage?.cacheHitRate !== void 0) {
+      return zh ? `${base} \xB7 \u7F13\u5B58\u547D\u4E2D ${snap.usage.cacheHitRate}%` : `${base} \xB7 Cache Hit ${snap.usage.cacheHitRate}%`;
+    }
+    return base;
+  })();
+  const persistentActive = isActivePersistentStatus(persistentState.status);
+  const ultraActive = persistentState.ultraMode === true;
+  const breakdown = snap.breakdown;
+  const usage = snap.usage;
+  const sharePct = (tokens) => {
+    if (!snap.contextWindow || snap.contextWindow <= 0) return "";
+    const pct = tokens / snap.contextWindow * 100;
+    return pct < 0.1 && tokens > 0 ? "<0.1%" : `${Math.round(pct * 10) / 10}%`;
+  };
+  const popoverNode = open && typeof document !== "undefined" ? (0, import_react_dom.createPortal)(
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+      "div",
+      {
+        ref: popoverRef,
+        className: "dsh-astra-ctx-card",
+        style: { bottom: coords.bottom, left: coords.left },
+        role: "dialog",
+        "aria-label": zh ? "\u4E0A\u4E0B\u6587\u4E0E Token \u7EDF\u8BA1" : "Context & Token Telemetry",
+        "data-astra-context-popover": true,
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-ctx-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-ctx-head-left", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `dsh-astra-ctx-pct dsh-astra-ctx-pct--${snap.health}`, "data-astra-context-percent": true, children: snap.hasOccupancy ? `${snap.percent}%` : "0%" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `dsh-astra-ctx-badge dsh-astra-ctx-badge--${snap.health}`, children: healthLabel(snap.health, locale) }),
+              ultraActive && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-mode dsh-astra-ctx-mode--ultra", children: "Ultra" }),
+              persistentActive && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-mode dsh-astra-ctx-mode--persistent", children: "\u221E" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dsh-astra-ctx-head-right", children: snap.hasOccupancy && snap.usedTokens !== null && snap.contextWindow !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dsh-astra-ctx-figures", children: [
+                "~",
+                formatCompactTokens(snap.usedTokens),
+                " / ",
+                formatCompactTokens(snap.contextWindow)
+              ] }),
+              snap.remainingTokens !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-sub", children: zh ? `\u5269\u4F59 ${formatCompactTokens(snap.remainingTokens)}` : `${formatCompactTokens(snap.remainingTokens)} free` })
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dsh-astra-ctx-sub", children: [
+              modelName ? `${modelName} \xB7 ` : "",
+              zh ? "\u53D1\u9001\u6D88\u606F\u540E\u4E0A\u62A5" : "Awaiting first turn"
+            ] }) })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dsh-astra-ctx-bar", "aria-hidden": true, children: breakdown && snap.hasOccupancy ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+            breakdown.systemWidthPct > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              "div",
+              {
+                className: "dsh-astra-ctx-seg dsh-astra-ctx-seg--system",
+                style: { width: `${breakdown.systemWidthPct}%` }
+              }
+            ),
+            breakdown.toolsWidthPct > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              "div",
+              {
+                className: "dsh-astra-ctx-seg dsh-astra-ctx-seg--tools",
+                style: { width: `${breakdown.toolsWidthPct}%` }
+              }
+            ),
+            breakdown.messageWidthPct > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              "div",
+              {
+                className: "dsh-astra-ctx-seg dsh-astra-ctx-seg--messages",
+                style: { width: `${breakdown.messageWidthPct}%` }
+              }
+            )
+          ] }) : snap.hasOccupancy ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "div",
+            {
+              className: `dsh-astra-ctx-seg dsh-astra-ctx-seg--${snap.health}`,
+              style: { width: `${snap.percent}%` }
+            }
+          ) : null }),
+          breakdown && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-ctx-section", "data-astra-context-breakdown": true, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-ctx-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dsh-astra-ctx-row-label", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-dot dsh-astra-ctx-dot--system", "aria-hidden": true }),
+                zh ? "\u7CFB\u7EDF\u63D0\u793A\u8BCD" : "System Prompt"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dsh-astra-ctx-row-val", children: [
+                "~",
+                formatCompactTokens(breakdown.systemTokens),
+                snap.contextWindow ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-row-pct", children: sharePct(breakdown.systemTokens) }) : null
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-ctx-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dsh-astra-ctx-row-label", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-dot dsh-astra-ctx-dot--tools", "aria-hidden": true }),
+                zh ? "\u5DE5\u5177\u5B9A\u4E49" : "Tool Schemas"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dsh-astra-ctx-row-val", children: [
+                "~",
+                formatCompactTokens(breakdown.toolsTokens),
+                snap.contextWindow ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-row-pct", children: sharePct(breakdown.toolsTokens) }) : null
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-ctx-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dsh-astra-ctx-row-label", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-dot dsh-astra-ctx-dot--messages", "aria-hidden": true }),
+                zh ? "\u5BF9\u8BDD\u6D88\u606F" : "Messages"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dsh-astra-ctx-row-val", children: [
+                "~",
+                formatCompactTokens(breakdown.messageTokens),
+                snap.contextWindow ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-row-pct", children: sharePct(breakdown.messageTokens) }) : null
+              ] })
+            ] }),
+            snap.remainingTokens !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-ctx-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dsh-astra-ctx-row-label", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-dot dsh-astra-ctx-dot--free", "aria-hidden": true }),
+                zh ? "\u5269\u4F59\u7A7A\u95F4" : "Available"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dsh-astra-ctx-row-val", children: [
+                "~",
+                formatCompactTokens(snap.remainingTokens),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dsh-astra-ctx-row-pct", children: [
+                  100 - snap.percent,
+                  "%"
+                ] })
+              ] })
+            ] })
+          ] }),
+          usage && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-ctx-usage", "data-astra-context-usage": true, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-ctx-usage-head", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: zh ? "\u672C\u4F1A\u8BDD\u7D2F\u8BA1 Token" : "Session Cumulative" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-usage-total", children: formatCompactTokens(usage.totalTokens) })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-ctx-grid", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-ctx-tile", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-tile-label", children: zh ? "\u8F93\u5165 (Input)" : "Input" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-tile-val", children: formatCompactTokens(usage.totalInputTokens) }),
+                usage.uncachedInputTokens > 0 && usage.cacheReadTokens > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-tile-sub", children: zh ? `\u672A\u7F13\u5B58 ${formatCompactTokens(usage.uncachedInputTokens)}` : `Uncached ${formatCompactTokens(usage.uncachedInputTokens)}` })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-ctx-tile", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-tile-label", children: zh ? "\u8F93\u51FA (Output)" : "Output" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-tile-val", children: formatCompactTokens(usage.outputTokens) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-tile-sub", children: zh ? "\u542B\u63A8\u7406\u601D\u8003" : "Incl. reasoning" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-ctx-tile", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-tile-label", children: zh ? "\u7F13\u5B58\u8BFB\u53D6" : "Cache Read" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-tile-val", children: formatCompactTokens(usage.cacheReadTokens) }),
+                usage.cacheWriteTokens > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-tile-sub", children: zh ? `\u5199\u5165 ${formatCompactTokens(usage.cacheWriteTokens)}` : `Write ${formatCompactTokens(usage.cacheWriteTokens)}` })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-ctx-tile", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-astra-ctx-tile-label", children: zh ? "\u7F13\u5B58\u547D\u4E2D\u7387" : "Cache Hit" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `dsh-astra-ctx-tile-val${(usage.cacheHitRate ?? 0) >= 50 ? " dsh-astra-ctx-tile-val--good" : ""}`, children: usage.cacheHitRate !== null ? `${usage.cacheHitRate}%` : "\u2014" }),
+                usage.cacheHitRate !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dsh-astra-ctx-hitbar", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                  "div",
+                  {
+                    className: "dsh-astra-ctx-hitbar-fill",
+                    style: { width: `${Math.min(100, usage.cacheHitRate)}%` }
+                  }
+                ) })
+              ] })
+            ] })
+          ] }),
+          !snap.hasOccupancy && !usage && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dsh-astra-ctx-empty", children: zh ? "\u5F00\u59CB\u5BF9\u8BDD\u540E\uFF0C\u8FD9\u91CC\u4F1A\u5B9E\u65F6\u5C55\u793A\u4E0A\u4E0B\u6587\u5360\u7528\u5206\u5E03\u3001\u5269\u4F59\u7A7A\u95F4\u4E0E KV \u7F13\u5B58\u547D\u4E2D\u7387\u3002" : "Send a message to see live context breakdown, remaining headroom, and KV cache hit rate." }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-ctx-footer", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+              "button",
+              {
+                type: "button",
+                className: "dsh-astra-ctx-compact-btn",
+                disabled: compacting || !snap.hasOccupancy,
+                "data-astra-context-compact": true,
+                onClick: () => void handleCompact(),
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { viewBox: "0 0 16 16", width: "12", height: "12", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                    "path",
+                    {
+                      d: "M3 5.5L8 2.5L13 5.5M3 10.5L8 13.5L13 10.5M8 2.5V6.5M8 9.5V13.5",
+                      stroke: "currentColor",
+                      strokeWidth: "1.4",
+                      strokeLinecap: "round",
+                      strokeLinejoin: "round"
+                    }
+                  ) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: compacting ? zh ? "\u6B63\u5728\u538B\u7F29\u2026" : "Compacting\u2026" : zh ? "\u538B\u7F29\u4E0A\u4E0B\u6587 (/compact)" : "Compact Context" })
+                ]
+              }
+            ),
+            compactFeedback && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              "div",
+              {
+                className: `dsh-astra-ctx-feedback${compactFeedback.ok ? "" : " dsh-astra-ctx-feedback--err"}`,
+                role: "status",
+                children: compactFeedback.text
+              }
+            )
+          ] })
+        ]
+      }
+    ),
+    document.body
+  ) : null;
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+      "button",
+      {
+        ref: triggerRef,
+        type: "button",
+        className: `dsh-astra-ctx-ring dsh-astra-ctx-ring--${snap.health}${open ? " dsh-astra-ctx-ring--open" : ""}`,
+        "aria-label": tooltipText,
+        "aria-haspopup": "dialog",
+        "aria-expanded": open,
+        title: tooltipText,
+        "data-astra-context-trigger": true,
+        onClick: () => setOpen((v) => !v),
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { className: "dsh-astra-ctx-svg", viewBox: "0 0 16 16", width: "15", height: "15", "aria-hidden": true, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", { className: "dsh-astra-ctx-track", cx: "8", cy: "8", r: RING_RADIUS }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              "circle",
+              {
+                className: `dsh-astra-ctx-arc dsh-astra-ctx-arc--${snap.health}`,
+                cx: "8",
+                cy: "8",
+                r: RING_RADIUS,
+                strokeDasharray: strokeDash,
+                transform: "rotate(-90 8 8)"
+              }
+            )
+          ] }),
+          snap.hasOccupancy && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dsh-astra-ctx-ring-pct", children: [
+            snap.percent,
+            "%"
+          ] })
+        ]
+      }
+    ),
+    popoverNode
+  ] });
+}
 
 // src/client/components/PersistentTogglePill.tsx
-var import_react3 = require("react");
-var import_react_dom = require("react-dom");
+var import_react4 = require("react");
+var import_react_dom2 = require("react-dom");
 
 // src/shared/duration.ts
 var DURATION_PRESETS_MINUTES = [30, 60, 120, 360, 720, 1440];
@@ -1574,29 +2504,6 @@ function formatPresetMinutes(minutes) {
     return `${minutes / 60}h`;
   }
   return `${minutes}m`;
-}
-
-// src/shared/types.ts
-var DEFAULT_PERSISTENT_CONFIG = {
-  defaultDurationMinutes: 60,
-  maxDurationMinutes: 1440,
-  maxTurns: 40,
-  wrapUpLeadMinutes: 10,
-  wrapUpLeadRatio: 0.15,
-  requireSelfAudit: true,
-  cooldownMs: 3e3,
-  maxConsecutiveErrors: 5,
-  maxStagnantTurns: 3,
-  baseRetryDelayMs: 5e3,
-  maxRetryDelayMs: 12e4,
-  resumeOnStartup: false,
-  enableBrowserNotifications: true
-};
-function isActivePersistentStatus(status) {
-  return status === "armed" || status === "running" || status === "paused_user" || status === "paused_need_input" || status === "recovering";
-}
-function isTerminalPersistentStatus(status) {
-  return status === "completed" || status === "stopped_budget" || status === "stopped_circuit_breaker" || status === "stopped_user";
 }
 
 // src/client/model-efforts.ts
@@ -1840,373 +2747,9 @@ function createSessionModelBridge(directory, available, getLocale) {
   };
 }
 
-// src/client/store.ts
-var import_react = require("react");
-function makeInactive(sessionId, config) {
-  return {
-    sessionId,
-    goal: "",
-    status: "inactive",
-    phase: "planning",
-    budgetMs: config.defaultDurationMinutes * 6e4,
-    totalPausedMs: 0,
-    turnCount: 0,
-    maxTurns: config.maxTurns,
-    requireSelfAudit: config.requireSelfAudit,
-    auditRequested: false,
-    checkpoints: [],
-    steeringHistory: [],
-    consecutiveErrors: 0,
-    stagnationCount: 0,
-    updatedAt: 0
-  };
-}
-var PersistentClientStore = class {
-  baseUrl;
-  fetchFn;
-  enableSse;
-  getLocale;
-  config = { ...DEFAULT_PERSISTENT_CONFIG };
-  sessions = /* @__PURE__ */ new Map();
-  fetchedSessions = /* @__PURE__ */ new Set();
-  activeSessionsCache = [];
-  configLoaded = false;
-  serverOffsetMs = 0;
-  listeners = /* @__PURE__ */ new Set();
-  eventSource = null;
-  reconnectTimer = null;
-  reconnectAttempt = 0;
-  disposed = false;
-  // Shared 1-second clock tick for smooth countdown rendering
-  tickNow = Date.now();
-  tickTimer = null;
-  tickListeners = /* @__PURE__ */ new Set();
-  constructor(options = {}) {
-    this.baseUrl = (options.baseUrl ?? "/api/plugins/persistent-mode").replace(/\/$/, "");
-    this.fetchFn = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
-    this.enableSse = options.enableSse ?? typeof EventSource !== "undefined";
-    this.getLocale = options.getLocale ?? (() => detectBrowserLocale());
-    if (this.enableSse) {
-      this.connectSse();
-    }
-  }
-  subscribe = (listener) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
-  subscribeTick = (listener) => {
-    this.tickListeners.add(listener);
-    this.ensureTickTimer();
-    return () => {
-      this.tickListeners.delete(listener);
-      if (this.tickListeners.size === 0 && this.tickTimer !== null) {
-        clearInterval(this.tickTimer);
-        this.tickTimer = null;
-      }
-    };
-  };
-  getAdjustedNow = () => this.tickNow + this.serverOffsetMs;
-  getConfigSnapshot = () => this.config;
-  getActiveSessionsSnapshot = () => this.activeSessionsCache;
-  getSessionSnapshot = (sessionId) => {
-    const existing = this.sessions.get(sessionId);
-    if (existing) return existing;
-    const fallback = makeInactive(sessionId, this.config);
-    this.sessions.set(sessionId, fallback);
-    return fallback;
-  };
-  ensureSessionLoaded(sessionId) {
-    if (!sessionId || this.fetchedSessions.has(sessionId) || this.disposed) return;
-    this.fetchedSessions.add(sessionId);
-    void this.fetchSession(sessionId);
-  }
-  ensureConfigLoaded() {
-    if (this.configLoaded || this.disposed) return;
-    this.configLoaded = true;
-    void this.fetchConfig();
-  }
-  async fetchConfig() {
-    try {
-      const res = await this.fetchFn(`${this.baseUrl}/config`, { credentials: "same-origin" });
-      if (!res.ok) return this.config;
-      const data = await res.json();
-      if (typeof data.serverTime === "number") {
-        this.serverOffsetMs = data.serverTime - Date.now();
-      }
-      if (data.config) {
-        this.config = data.config;
-        this.emit();
-      }
-    } catch {
-    }
-    return this.config;
-  }
-  async fetchSession(sessionId) {
-    try {
-      const res = await this.fetchFn(
-        `${this.baseUrl}/sessions/${encodeURIComponent(sessionId)}`,
-        { credentials: "same-origin" }
-      );
-      if (!res.ok) return this.getSessionSnapshot(sessionId);
-      const data = await res.json();
-      if (typeof data.serverTime === "number") {
-        this.serverOffsetMs = data.serverTime - Date.now();
-      }
-      if (data.state) {
-        this.applySessionState(data.state, false);
-      }
-    } catch {
-    }
-    return this.getSessionSnapshot(sessionId);
-  }
-  async fetchActiveSessions() {
-    try {
-      const res = await this.fetchFn(`${this.baseUrl}/sessions?active=true`, {
-        credentials: "same-origin"
-      });
-      if (!res.ok) return this.activeSessionsCache;
-      const data = await res.json();
-      if (typeof data.serverTime === "number") {
-        this.serverOffsetMs = data.serverTime - Date.now();
-      }
-      if (Array.isArray(data.sessions)) {
-        for (const s of data.sessions) {
-          this.sessions.set(s.sessionId, s);
-        }
-        this.rebuildActiveCache();
-        this.emit();
-      }
-    } catch {
-    }
-    return this.activeSessionsCache;
-  }
-  async arm(sessionId, input = {}) {
-    return this.postSessionAction(sessionId, "arm", input);
-  }
-  async start(sessionId, input = {}) {
-    return this.postSessionAction(sessionId, "start", input);
-  }
-  async pause(sessionId, abortTurn = false) {
-    return this.postSessionAction(sessionId, "pause", { abortTurn });
-  }
-  async resume(sessionId, wake = true) {
-    return this.postSessionAction(sessionId, "resume", { wake });
-  }
-  async extend(sessionId, input) {
-    return this.postSessionAction(sessionId, "extend", input);
-  }
-  async steer(sessionId, instruction) {
-    return this.postSessionAction(sessionId, "steer", { instruction, dispatch: true });
-  }
-  async stop(sessionId, abortTurn = false) {
-    return this.postSessionAction(sessionId, "stop", { abortTurn });
-  }
-  async dismiss(sessionId) {
-    return this.postSessionAction(sessionId, "dismiss", {});
-  }
-  async setUltra(sessionId, enabled, effort) {
-    return this.postSessionAction(sessionId, "ultra", {
-      enabled,
-      ...effort !== void 0 ? { effort } : {}
-    });
-  }
-  async saveConfig(patch) {
-    const res = await this.fetchFn(`${this.baseUrl}/config`, {
-      method: "PUT",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch)
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error ?? `Failed to update config (${res.status})`);
-    }
-    const data = await res.json();
-    if (typeof data.serverTime === "number") {
-      this.serverOffsetMs = data.serverTime - Date.now();
-    }
-    this.config = data.config;
-    this.emit();
-    return this.config;
-  }
-  /** Direct state injection helper useful for tests. */
-  hydrateForTest(state, config) {
-    if (config) this.config = config;
-    this.fetchedSessions.add(state.sessionId);
-    this.applySessionState(state, false);
-  }
-  dispose() {
-    this.disposed = true;
-    if (this.eventSource) {
-      this.eventSource.close();
-      this.eventSource = null;
-    }
-    if (this.reconnectTimer !== null) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-    if (this.tickTimer !== null) {
-      clearInterval(this.tickTimer);
-      this.tickTimer = null;
-    }
-    this.listeners.clear();
-    this.tickListeners.clear();
-  }
-  async postSessionAction(sessionId, action, body) {
-    const res = await this.fetchFn(
-      `${this.baseUrl}/sessions/${encodeURIComponent(sessionId)}/${action}`,
-      {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body)
-      }
-    );
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error ?? `Persistent action "${action}" failed (${res.status})`);
-    }
-    const data = await res.json();
-    if (typeof data.serverTime === "number") {
-      this.serverOffsetMs = data.serverTime - Date.now();
-    }
-    this.applySessionState(data.state, false);
-    return data.state;
-  }
-  applySessionState(next, allowNotify) {
-    const prev = this.sessions.get(next.sessionId);
-    this.sessions.set(next.sessionId, next);
-    this.rebuildActiveCache();
-    this.emit();
-    if (allowNotify && prev && prev.status !== next.status) {
-      this.maybeNotifyTransition(prev.status, next);
-    }
-  }
-  maybeNotifyTransition(prevStatus, next) {
-    if (!this.config.enableBrowserNotifications) return;
-    if (prevStatus !== "running" && prevStatus !== "recovering") return;
-    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-    const locale = this.getLocale();
-    if (next.status === "completed") {
-      new Notification(translate(locale, "notify.completedTitle"), {
-        body: next.finalReport?.summary ?? next.goal
-      });
-    } else if (next.status === "paused_need_input") {
-      new Notification(translate(locale, "notify.needInputTitle"), {
-        body: next.pendingInput?.question ?? next.goal
-      });
-    } else if (next.status === "stopped_budget" || next.status === "stopped_circuit_breaker") {
-      new Notification(translate(locale, "notify.stoppedTitle"), {
-        body: next.stopReason ?? next.goal
-      });
-    }
-  }
-  rebuildActiveCache() {
-    this.activeSessionsCache = [...this.sessions.values()].filter((s) => isActivePersistentStatus(s.status)).sort((a, b) => b.updatedAt - a.updatedAt);
-  }
-  connectSse() {
-    if (this.disposed || typeof EventSource === "undefined") return;
-    try {
-      const es = new EventSource(`${this.baseUrl}/events`, { withCredentials: true });
-      this.eventSource = es;
-      es.onopen = () => {
-        this.reconnectAttempt = 0;
-      };
-      es.onmessage = (event) => {
-        if (this.disposed) return;
-        try {
-          const parsed = JSON.parse(event.data);
-          if (typeof parsed.serverTime === "number") {
-            this.serverOffsetMs = parsed.serverTime - Date.now();
-          }
-          if (parsed.type === "config") {
-            this.config = parsed.config;
-            this.configLoaded = true;
-            this.emit();
-          } else if (parsed.type === "state") {
-            this.fetchedSessions.add(parsed.sessionId);
-            this.applySessionState(parsed.state, true);
-          }
-        } catch {
-        }
-      };
-      es.onerror = () => {
-        es.close();
-        if (this.eventSource === es) {
-          this.eventSource = null;
-        }
-        if (this.disposed) return;
-        const delay = Math.min(3e4, 1500 * Math.pow(2, this.reconnectAttempt));
-        this.reconnectAttempt += 1;
-        this.reconnectTimer = setTimeout(() => {
-          this.reconnectTimer = null;
-          this.connectSse();
-        }, delay);
-      };
-    } catch {
-    }
-  }
-  ensureTickTimer() {
-    if (this.tickTimer !== null || this.disposed) return;
-    this.tickNow = Date.now();
-    this.tickTimer = setInterval(() => {
-      this.tickNow = Date.now();
-      for (const listener of this.tickListeners) {
-        listener();
-      }
-    }, 1e3);
-  }
-  emit() {
-    for (const listener of this.listeners) {
-      listener();
-    }
-  }
-};
-function usePersistentSession(store, sessionId) {
-  (0, import_react.useEffect)(() => {
-    store.ensureConfigLoaded();
-    store.ensureSessionLoaded(sessionId);
-  }, [store, sessionId]);
-  return (0, import_react.useSyncExternalStore)(
-    store.subscribe,
-    () => store.getSessionSnapshot(sessionId),
-    () => store.getSessionSnapshot(sessionId)
-  );
-}
-function usePersistentConfig(store) {
-  (0, import_react.useEffect)(() => {
-    store.ensureConfigLoaded();
-  }, [store]);
-  return (0, import_react.useSyncExternalStore)(
-    store.subscribe,
-    store.getConfigSnapshot,
-    store.getConfigSnapshot
-  );
-}
-function useActivePersistentSessions(store) {
-  (0, import_react.useEffect)(() => {
-    void store.fetchActiveSessions();
-  }, [store]);
-  return (0, import_react.useSyncExternalStore)(
-    store.subscribe,
-    store.getActiveSessionsSnapshot,
-    store.getActiveSessionsSnapshot
-  );
-}
-function useLiveNow(store, active) {
-  const subscribe = active ? store.subscribeTick : noopSubscribe;
-  return (0, import_react.useSyncExternalStore)(subscribe, store.getAdjustedNow, store.getAdjustedNow);
-}
-function noopSubscribe() {
-  return () => {
-  };
-}
-
 // src/client/components/AstraCosmicSlider.tsx
-var import_react2 = require("react");
-var import_jsx_runtime = require("react/jsx-runtime");
+var import_react3 = require("react");
+var import_jsx_runtime2 = require("react/jsx-runtime");
 var TOTAL_WIDTH = 228;
 var TRACK_WIDTH = 184;
 var ROW_HEIGHT = 34;
@@ -2266,23 +2809,23 @@ function AstraCosmicSlider({
   onDisengagePersistent,
   onVisualChange
 }) {
-  const reactId = (0, import_react2.useId)();
-  const gooFilterId = (0, import_react2.useMemo)(
+  const reactId = (0, import_react3.useId)();
+  const gooFilterId = (0, import_react3.useMemo)(
     () => `dsh-pm-goo-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`,
     [reactId]
   );
   const safeIndex = Math.max(0, Math.min(Math.max(0, stops.length - 1), selectedIndex));
   const restingX = persistentActive ? ORB_CENTER_X : stopXAt(safeIndex, stops.length);
-  const [dragX, setDragX] = (0, import_react2.useState)(null);
-  const [holdProgress, setHoldProgress] = (0, import_react2.useState)(0);
-  const [justLatched, setJustLatched] = (0, import_react2.useState)(false);
-  const rootRef = (0, import_react2.useRef)(null);
-  const canvasRef = (0, import_react2.useRef)(null);
-  const starsRef = (0, import_react2.useRef)(null);
-  const dragMetaRef = (0, import_react2.useRef)(null);
-  const holdStartRef = (0, import_react2.useRef)(null);
-  const holdRafRef = (0, import_react2.useRef)(null);
-  const cancelHoldTimer = (0, import_react2.useCallback)(() => {
+  const [dragX, setDragX] = (0, import_react3.useState)(null);
+  const [holdProgress, setHoldProgress] = (0, import_react3.useState)(0);
+  const [justLatched, setJustLatched] = (0, import_react3.useState)(false);
+  const rootRef = (0, import_react3.useRef)(null);
+  const canvasRef = (0, import_react3.useRef)(null);
+  const starsRef = (0, import_react3.useRef)(null);
+  const dragMetaRef = (0, import_react3.useRef)(null);
+  const holdStartRef = (0, import_react3.useRef)(null);
+  const holdRafRef = (0, import_react3.useRef)(null);
+  const cancelHoldTimer = (0, import_react3.useCallback)(() => {
     holdStartRef.current = null;
     if (holdRafRef.current !== null && typeof cancelAnimationFrame === "function") {
       cancelAnimationFrame(holdRafRef.current);
@@ -2290,8 +2833,8 @@ function AstraCosmicSlider({
     }
     setHoldProgress(0);
   }, []);
-  (0, import_react2.useEffect)(() => () => cancelHoldTimer(), [cancelHoldTimer]);
-  (0, import_react2.useEffect)(() => {
+  (0, import_react3.useEffect)(() => () => cancelHoldTimer(), [cancelHoldTimer]);
+  (0, import_react3.useEffect)(() => {
     if (!justLatched) return;
     const t = setTimeout(() => setJustLatched(false), 450);
     return () => clearTimeout(t);
@@ -2311,11 +2854,11 @@ function AstraCosmicSlider({
     }
     return "normal";
   })();
-  const previewIndex = (0, import_react2.useMemo)(() => {
+  const previewIndex = (0, import_react3.useMemo)(() => {
     if (!isDragging) return safeIndex;
     return nearestStopIndex(Math.min(currentX, STOP_MAX_X), stops.length);
   }, [isDragging, currentX, safeIndex, stops.length]);
-  (0, import_react2.useEffect)(() => {
+  (0, import_react3.useEffect)(() => {
     onVisualChange?.({ phase, previewIndex, holdProgress });
   }, [phase, previewIndex, holdProgress, onVisualChange]);
   const cosmicStrength = (() => {
@@ -2323,7 +2866,7 @@ function AstraCosmicSlider({
     if (currentX <= STOP_MAX_X - 4) return 0;
     return Math.max(0, Math.min(1, (currentX - (STOP_MAX_X - 4)) / (HOLD_THRESHOLD_X - (STOP_MAX_X - 4))));
   })();
-  (0, import_react2.useEffect)(() => {
+  (0, import_react3.useEffect)(() => {
     if (phase !== "holding" || persistentActive || disabled) {
       if (holdStartRef.current !== null) cancelHoldTimer();
       return;
@@ -2355,7 +2898,7 @@ function AstraCosmicSlider({
       holdRafRef.current = requestAnimationFrame(tick);
     }
   }, [phase, persistentActive, disabled, cancelHoldTimer, onEngagePersistent]);
-  (0, import_react2.useEffect)(() => {
+  (0, import_react3.useEffect)(() => {
     const canvas = canvasRef.current;
     if (!canvas || cosmicStrength <= 0.01) return;
     if (typeof window === "undefined" || typeof requestAnimationFrame !== "function") return;
@@ -2527,7 +3070,7 @@ function AstraCosmicSlider({
   const ringOffset = ringCircumference * (1 - holdProgress);
   const bridgeProximity = Math.max(0, Math.min(1, 1 - Math.abs(currentX - 189) / 26));
   const thumbRadius = phase === "persistent" && !isDragging ? ORB_RADIUS - 0.8 : THUMB_RADIUS;
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
     "div",
     {
       ref: rootRef,
@@ -2547,8 +3090,8 @@ function AstraCosmicSlider({
       onPointerCancel: finishDrag,
       onKeyDown: handleSliderKeyDown,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-track", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-track", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
             "div",
             {
               className: `dsh-astra-blue-fill${isUltraFill ? " dsh-astra-blue-fill--ultra" : ""}${!isDragging ? " dsh-astra-smooth" : ""}`,
@@ -2558,14 +3101,14 @@ function AstraCosmicSlider({
               }
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
             "div",
             {
               className: `dsh-astra-cosmic-fill${phase === "persistent" ? " dsh-astra-cosmic-fill--latched" : ""}`,
               style: { opacity: cosmicStrength }
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
             "canvas",
             {
               ref: canvasRef,
@@ -2576,10 +3119,10 @@ function AstraCosmicSlider({
               "aria-hidden": true
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dsh-astra-dots", style: { opacity: Math.max(0, 1 - cosmicStrength * 1.4) }, children: stops.map((stop, idx) => {
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-astra-dots", style: { opacity: Math.max(0, 1 - cosmicStrength * 1.4) }, children: stops.map((stop, idx) => {
             const cx = stopXAt(idx, stops.length);
             const filled = cx <= currentX + 2;
-            return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
               "span",
               {
                 className: `dsh-astra-dot${filled ? " dsh-astra-dot--filled" : ""}`,
@@ -2591,23 +3134,23 @@ function AstraCosmicSlider({
             );
           }) })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
           "div",
           {
             className: `dsh-astra-orb-well${isOrbViolet ? " dsh-astra-orb-well--violet" : ""}`,
             "aria-hidden": true
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
           "svg",
           {
             className: "dsh-astra-goo-svg",
             viewBox: `0 0 ${TOTAL_WIDTH} ${ROW_HEIGHT}`,
             "aria-hidden": true,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("defs", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("filter", { id: gooFilterId, x: "-20%", y: "-50%", width: "140%", height: "200%", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("feGaussianBlur", { in: "SourceGraphic", stdDeviation: "4.8", result: "blur" }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("defs", { children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("filter", { id: gooFilterId, x: "-20%", y: "-50%", width: "140%", height: "200%", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("feGaussianBlur", { in: "SourceGraphic", stdDeviation: "4.8", result: "blur" }),
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                   "feColorMatrix",
                   {
                     in: "blur",
@@ -2616,11 +3159,11 @@ function AstraCosmicSlider({
                     result: "goo"
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("feComposite", { in: "SourceGraphic", in2: "goo", operator: "atop" })
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("feComposite", { in: "SourceGraphic", in2: "goo", operator: "atop" })
               ] }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", { filter: `url(#${gooFilterId})`, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", { cx: ORB_CENTER_X, cy: ROW_HEIGHT / 2, r: ORB_RADIUS, fill: "#ffffff" }),
-                bridgeProximity > 0.05 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("g", { filter: `url(#${gooFilterId})`, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: ORB_CENTER_X, cy: ROW_HEIGHT / 2, r: ORB_RADIUS, fill: "#ffffff" }),
+                bridgeProximity > 0.05 && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                   "ellipse",
                   {
                     cx: (currentX + ORB_CENTER_X) / 2,
@@ -2630,7 +3173,7 @@ function AstraCosmicSlider({
                     fill: "#ffffff"
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                   "circle",
                   {
                     className: !isDragging ? "dsh-astra-thumb-smooth" : void 0,
@@ -2644,7 +3187,7 @@ function AstraCosmicSlider({
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
           "button",
           {
             type: "button",
@@ -2657,7 +3200,7 @@ function AstraCosmicSlider({
               if (e.detail === 0) handleOrbButtonClick();
             },
             children: [
-              holdProgress > 0.01 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { className: "dsh-astra-hold-ring", viewBox: "0 0 34 34", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              holdProgress > 0.01 && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { className: "dsh-astra-hold-ring", viewBox: "0 0 34 34", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                 "circle",
                 {
                   cx: "17",
@@ -2672,7 +3215,7 @@ function AstraCosmicSlider({
                   transform: "rotate(-90 17 17)"
                 }
               ) }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { className: "dsh-astra-orb-icon", viewBox: "0 0 24 24", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { className: "dsh-astra-orb-icon", viewBox: "0 0 24 24", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                 "path",
                 {
                   d: "M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z",
@@ -2691,7 +3234,7 @@ function AstraCosmicSlider({
 }
 
 // src/client/components/PersistentTogglePill.tsx
-var import_jsx_runtime2 = require("react/jsx-runtime");
+var import_jsx_runtime3 = require("react/jsx-runtime");
 var FALLBACK_MODEL_SNAPSHOT = {
   available: false,
   loading: false,
@@ -2716,8 +3259,8 @@ function PersistentTogglePill({
   const config = usePersistentConfig(store);
   const isRunning = state.status === "running" || state.status === "recovering";
   const now = useLiveNow(store, isRunning);
-  const modelSnap = (0, import_react3.useSyncExternalStore)(
-    (0, import_react3.useCallback)(
+  const modelSnap = (0, import_react4.useSyncExternalStore)(
+    (0, import_react4.useCallback)(
       (listener) => modelBridge ? modelBridge.subscribe(listener) : () => {
       },
       [modelBridge]
@@ -2725,34 +3268,34 @@ function PersistentTogglePill({
     () => modelBridge ? modelBridge.getSnapshot() : FALLBACK_MODEL_SNAPSHOT,
     () => modelBridge ? modelBridge.getSnapshot() : FALLBACK_MODEL_SNAPSHOT
   );
-  const [uncontrolledOpen, setUncontrolledOpen] = (0, import_react3.useState)(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = (0, import_react4.useState)(false);
   const open = controlledOpen !== void 0 ? controlledOpen : uncontrolledOpen;
-  const setOpen = (0, import_react3.useCallback)((next) => {
+  const setOpen = (0, import_react4.useCallback)((next) => {
     const resolved = typeof next === "function" ? next(open) : next;
     if (controlledOpen === void 0) {
       setUncontrolledOpen(resolved);
     }
     onOpenChange?.(resolved);
   }, [open, controlledOpen, onOpenChange]);
-  const [drawerMode, setDrawerMode] = (0, import_react3.useState)("none");
-  const [durationMinutes, setDurationMinutes] = (0, import_react3.useState)(config.defaultDurationMinutes);
-  const [maxTurns, setMaxTurns] = (0, import_react3.useState)(config.maxTurns);
-  const [requireSelfAudit, setRequireSelfAudit] = (0, import_react3.useState)(config.requireSelfAudit);
-  const [busy, setBusy] = (0, import_react3.useState)(false);
-  const [error, setError] = (0, import_react3.useState)(null);
-  const [coords, setCoords] = (0, import_react3.useState)({ bottom: 64, left: 16 });
-  const [sliderVisual, setSliderVisual] = (0, import_react3.useState)({
+  const [drawerMode, setDrawerMode] = (0, import_react4.useState)("none");
+  const [durationMinutes, setDurationMinutes] = (0, import_react4.useState)(config.defaultDurationMinutes);
+  const [maxTurns, setMaxTurns] = (0, import_react4.useState)(config.maxTurns);
+  const [requireSelfAudit, setRequireSelfAudit] = (0, import_react4.useState)(config.requireSelfAudit);
+  const [busy, setBusy] = (0, import_react4.useState)(false);
+  const [error, setError] = (0, import_react4.useState)(null);
+  const [coords, setCoords] = (0, import_react4.useState)({ bottom: 64, left: 16 });
+  const [sliderVisual, setSliderVisual] = (0, import_react4.useState)({
     phase: "normal",
     previewIndex: 1,
     holdProgress: 0
   });
-  const triggerRef = (0, import_react3.useRef)(null);
-  const popoverRef = (0, import_react3.useRef)(null);
-  const t = (0, import_react3.useCallback)(
+  const triggerRef = (0, import_react4.useRef)(null);
+  const popoverRef = (0, import_react4.useRef)(null);
+  const t = (0, import_react4.useCallback)(
     (key, params) => translate(locale, key, params),
     [locale]
   );
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (!open) {
       setDrawerMode("none");
       return;
@@ -2769,7 +3312,7 @@ function PersistentTogglePill({
     }
     setError(null);
   }, [open, modelBridge, state.status, state.budgetMs, state.maxTurns, state.requireSelfAudit, config]);
-  (0, import_react3.useLayoutEffect)(() => {
+  (0, import_react4.useLayoutEffect)(() => {
     if (!open || !triggerRef.current) return;
     const syncPosition = () => {
       const el = triggerRef.current;
@@ -2790,7 +3333,7 @@ function PersistentTogglePill({
       window.removeEventListener("scroll", syncPosition, true);
     };
   }, [open, drawerMode, state.status]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (!open) return;
     const onKeyDown = (e) => {
       if (e.key === "Escape") setOpen(false);
@@ -2815,22 +3358,22 @@ function PersistentTogglePill({
   const activeChoice = modelSnap.activeChoice;
   const hasModelEfforts = Boolean(modelSnap.available && activeChoice && activeChoice.efforts.length >= 2);
   const customUltraEffort = state.ultraEffort;
-  const ultraWireEffort = (0, import_react3.useMemo)(
+  const ultraWireEffort = (0, import_react4.useMemo)(
     () => hasModelEfforts && activeChoice ? resolveUltraEffortId(activeChoice.efforts, customUltraEffort) : void 0,
     [hasModelEfforts, activeChoice, customUltraEffort]
   );
-  const ultraSelectableEfforts = (0, import_react3.useMemo)(
+  const ultraSelectableEfforts = (0, import_react4.useMemo)(
     () => hasModelEfforts && activeChoice ? activeChoice.efforts.filter((e) => {
       const lower = e.id.trim().toLowerCase();
       return lower !== "off" && lower !== "none";
     }) : [],
     [hasModelEfforts, activeChoice]
   );
-  const budgetPresets = (0, import_react3.useMemo)(
+  const budgetPresets = (0, import_react4.useMemo)(
     () => DURATION_PRESETS_MINUTES.filter((m) => m <= config.maxDurationMinutes),
     [config.maxDurationMinutes]
   );
-  const sliderStops = (0, import_react3.useMemo)(() => {
+  const sliderStops = (0, import_react4.useMemo)(() => {
     if (hasModelEfforts && activeChoice) {
       return [
         ...activeChoice.efforts.map((e) => ({ id: e.id, label: e.label })),
@@ -2839,7 +3382,7 @@ function PersistentTogglePill({
     }
     return budgetPresets.map((m) => ({ id: String(m), label: formatPresetMinutes(m) }));
   }, [hasModelEfforts, activeChoice, budgetPresets]);
-  const selectedStopIndex = (0, import_react3.useMemo)(() => {
+  const selectedStopIndex = (0, import_react4.useMemo)(() => {
     if (hasModelEfforts && activeChoice) {
       if (ultraActive) {
         return sliderStops.length - 1;
@@ -2862,7 +3405,7 @@ function PersistentTogglePill({
     });
     return bestIdx;
   }, [hasModelEfforts, activeChoice, ultraActive, sliderStops.length, modelSnap.current?.reasoningEffort, budgetPresets, durationMinutes]);
-  const runAction = (0, import_react3.useCallback)(async (fn, closeAfter = false) => {
+  const runAction = (0, import_react4.useCallback)(async (fn, closeAfter = false) => {
     setBusy(true);
     setError(null);
     try {
@@ -2874,7 +3417,7 @@ function PersistentTogglePill({
       setBusy(false);
     }
   }, []);
-  const handleSelectStop = (0, import_react3.useCallback)((index) => {
+  const handleSelectStop = (0, import_react4.useCallback)((index) => {
     if (hasModelEfforts && activeChoice && modelBridge) {
       const stop = sliderStops[index];
       if (!stop) return;
@@ -2910,7 +3453,7 @@ function PersistentTogglePill({
       setDurationMinutes(mins);
     }
   }, [hasModelEfforts, activeChoice, modelBridge, sliderStops, ultraWireEffort, ultraActive, store, sessionId, budgetPresets, runAction]);
-  const handleEngagePersistent = (0, import_react3.useCallback)(() => {
+  const handleEngagePersistent = (0, import_react4.useCallback)(() => {
     void runAction(async () => {
       if (hasModelEfforts && activeChoice && modelBridge) {
         const currentEffort = modelSnap.current?.reasoningEffort;
@@ -2939,7 +3482,7 @@ function PersistentTogglePill({
     requireSelfAudit,
     runAction
   ]);
-  const handleDisengagePersistent = (0, import_react3.useCallback)((targetIndex) => {
+  const handleDisengagePersistent = (0, import_react4.useCallback)((targetIndex) => {
     void runAction(async () => {
       if (state.status === "armed") {
         await store.dismiss(sessionId);
@@ -2989,7 +3532,7 @@ function PersistentTogglePill({
     budgetPresets,
     runAction
   ]);
-  const handlePickUltraEffort = (0, import_react3.useCallback)((choice) => {
+  const handlePickUltraEffort = (0, import_react4.useCallback)((choice) => {
     if (!hasModelEfforts || !activeChoice || !modelBridge) return;
     const nextWire = resolveUltraEffortId(activeChoice.efforts, choice);
     void runAction(async () => {
@@ -3089,7 +3632,7 @@ function PersistentTogglePill({
     }
     return "";
   })();
-  const groupedChoices = (0, import_react3.useMemo)(() => {
+  const groupedChoices = (0, import_react4.useMemo)(() => {
     const map = /* @__PURE__ */ new Map();
     for (const c of modelSnap.choices) {
       const bucket = map.get(c.providerId) ?? { providerName: c.providerName, items: [] };
@@ -3098,8 +3641,8 @@ function PersistentTogglePill({
     }
     return [...map.entries()];
   }, [modelSnap.choices]);
-  const popoverNode = open && typeof document !== "undefined" ? (0, import_react_dom.createPortal)(
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+  const popoverNode = open && typeof document !== "undefined" ? (0, import_react_dom2.createPortal)(
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
       "div",
       {
         ref: popoverRef,
@@ -3109,8 +3652,8 @@ function PersistentTogglePill({
         "aria-label": t("popover.title"),
         "data-persistent-popover": true,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-header", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-header", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
               "button",
               {
                 type: "button",
@@ -3120,7 +3663,7 @@ function PersistentTogglePill({
                 "aria-expanded": drawerMode === "tune",
                 "data-persistent-tune-btn": true,
                 onClick: () => setDrawerMode((m) => m === "tune" ? "none" : "tune"),
-                children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { viewBox: "0 0 24 24", width: "14", height: "14", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+                children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("svg", { viewBox: "0 0 24 24", width: "14", height: "14", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                   "path",
                   {
                     d: "M13 2.5L4.5 13.5h6.5l-1 8L19.5 10.5H13l0-8Z",
@@ -3132,8 +3675,8 @@ function PersistentTogglePill({
                 ) })
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-title-stack", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-title-stack", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                 "div",
                 {
                   className: `dsh-astra-title${isPersistentVisual ? " dsh-astra-title--violet" : isUltraVisual ? " dsh-astra-title--ultra" : ""}`,
@@ -3141,7 +3684,7 @@ function PersistentTogglePill({
                   children: headerTitle
                 }
               ),
-              headerSubtitle.clickable ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+              headerSubtitle.clickable ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -3151,11 +3694,11 @@ function PersistentTogglePill({
                     (m) => activeChoice && modelSnap.choices.length > 0 ? m === "models" ? "none" : "models" : m === "tune" ? "none" : "tune"
                   ),
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: headerSubtitle.text }),
-                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-chevron", "aria-hidden": true, children: "\u203A" })
+                    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: headerSubtitle.text }),
+                    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-astra-chevron", "aria-hidden": true, children: "\u203A" })
                   ]
                 }
-              ) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+              ) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                 "div",
                 {
                   className: `dsh-astra-subtitle${headerSubtitle.tone === "hold" ? " dsh-astra-subtitle--hold" : ""}${headerSubtitle.tone === "warn" ? " dsh-astra-subtitle--warn" : ""}`,
@@ -3164,7 +3707,7 @@ function PersistentTogglePill({
                 }
               )
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
               "button",
               {
                 type: "button",
@@ -3173,7 +3716,7 @@ function PersistentTogglePill({
                 "aria-label": active && state.status !== "armed" ? t("astra.extendTooltip") : t("astra.resetTooltip"),
                 disabled: busy,
                 onClick: handleResetOrExtend,
-                children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { viewBox: "0 0 24 24", width: "14", height: "14", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+                children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("svg", { viewBox: "0 0 24 24", width: "14", height: "14", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                   "path",
                   {
                     d: "M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 4v4.5h-4.5",
@@ -3186,7 +3729,7 @@ function PersistentTogglePill({
               }
             )
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-astra-slider-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-slider-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
             AstraCosmicSlider,
             {
               stops: sliderStops,
@@ -3201,10 +3744,10 @@ function PersistentTogglePill({
               onVisualChange: setSliderVisual
             }
           ) }),
-          ultraActive && ultraSelectableEfforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-ultra-bar", "data-ultra-effort-picker": true, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-ultra-label", children: locale === "zh" ? "\u63A8\u7406\u6863\u4F4D" : "Effort" }),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-ultra-chips", role: "radiogroup", "aria-label": locale === "zh" ? "Ultra \u63A8\u7406\u6863\u4F4D" : "Ultra reasoning effort", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          ultraActive && ultraSelectableEfforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-ultra-bar", "data-ultra-effort-picker": true, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-astra-ultra-label", children: locale === "zh" ? "\u63A8\u7406\u6863\u4F4D" : "Effort" }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-ultra-chips", role: "radiogroup", "aria-label": locale === "zh" ? "Ultra \u63A8\u7406\u6863\u4F4D" : "Ultra reasoning effort", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                 "button",
                 {
                   type: "button",
@@ -3219,7 +3762,7 @@ function PersistentTogglePill({
               ),
               ultraSelectableEfforts.map((effort) => {
                 const isSelected = customUltraEffort?.toLowerCase() === effort.id.toLowerCase();
-                return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+                return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                   "button",
                   {
                     type: "button",
@@ -3235,8 +3778,8 @@ function PersistentTogglePill({
               })
             ] })
           ] }),
-          active && state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-active-bar", children: [
-            state.status === "running" || state.status === "recovering" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          active && state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-active-bar", children: [
+            state.status === "running" || state.status === "recovering" ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
               "button",
               {
                 type: "button",
@@ -3245,7 +3788,7 @@ function PersistentTogglePill({
                 onClick: () => void runAction(() => store.pause(sessionId, false)),
                 children: t("popover.pauseBtn")
               }
-            ) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            ) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
               "button",
               {
                 type: "button",
@@ -3255,7 +3798,7 @@ function PersistentTogglePill({
                 children: t("popover.resumeBtn")
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
               "button",
               {
                 type: "button",
@@ -3265,7 +3808,7 @@ function PersistentTogglePill({
                 children: t("popover.extend30")
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
               "button",
               {
                 type: "button",
@@ -3275,7 +3818,7 @@ function PersistentTogglePill({
                 children: t("popover.extend60")
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
               "button",
               {
                 type: "button",
@@ -3286,13 +3829,13 @@ function PersistentTogglePill({
               }
             )
           ] }),
-          drawerMode === "models" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-drawer", "data-persistent-model-drawer": true, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-astra-drawer-title", children: t("astra.selectModel") }),
-            groupedChoices.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-astra-empty", children: t("astra.noModels") }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-astra-model-list", children: groupedChoices.map(([providerId, group]) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-model-group", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-astra-model-provider", children: group.providerName }),
+          drawerMode === "models" && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-drawer", "data-persistent-model-drawer": true, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-drawer-title", children: t("astra.selectModel") }),
+            groupedChoices.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-empty", children: t("astra.noModels") }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-model-list", children: groupedChoices.map(([providerId, group]) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-model-group", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-model-provider", children: group.providerName }),
               group.items.map((item) => {
                 const isSelected = activeChoice?.providerId === item.providerId && activeChoice?.modelId === item.modelId;
-                return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+                return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
                   "button",
                   {
                     type: "button",
@@ -3310,8 +3853,8 @@ function PersistentTogglePill({
                       });
                     },
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-model-name", children: item.modelName }),
-                      item.efforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "dsh-astra-model-tiers", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-astra-model-name", children: item.modelName }),
+                      item.efforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-astra-model-tiers", children: [
                         item.efforts.length,
                         " ",
                         locale === "zh" ? "\u6863" : "tiers"
@@ -3323,9 +3866,9 @@ function PersistentTogglePill({
               })
             ] }, providerId)) })
           ] }),
-          drawerMode === "tune" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-drawer", "data-persistent-tune-drawer": true, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-drawer-label", children: t("popover.duration") }),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-astra-presets", children: budgetPresets.map((minutes) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          drawerMode === "tune" && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-drawer", "data-persistent-tune-drawer": true, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-astra-drawer-label", children: t("popover.duration") }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-presets", children: budgetPresets.map((minutes) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
               "button",
               {
                 type: "button",
@@ -3335,10 +3878,10 @@ function PersistentTogglePill({
               },
               minutes
             )) }),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-grid-2", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-drawer-label", children: t("popover.customMinutes") }),
-                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-grid-2", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("label", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-astra-drawer-label", children: t("popover.customMinutes") }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                   "input",
                   {
                     className: "dsh-astra-input",
@@ -3350,9 +3893,9 @@ function PersistentTogglePill({
                   }
                 )
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-drawer-label", children: t("popover.maxTurns") }),
-                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("label", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-astra-drawer-label", children: t("popover.maxTurns") }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                   "input",
                   {
                     className: "dsh-astra-input",
@@ -3365,8 +3908,8 @@ function PersistentTogglePill({
                 )
               ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { className: "dsh-astra-check", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("label", { className: "dsh-astra-check", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                 "input",
                 {
                   type: "checkbox",
@@ -3374,12 +3917,12 @@ function PersistentTogglePill({
                   onChange: (e) => setRequireSelfAudit(e.target.checked)
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { children: [
                 t("popover.selfAudit"),
-                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-check-hint", children: t("popover.selfAuditHint") })
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-astra-check-hint", children: t("popover.selfAuditHint") })
               ] })
             ] }),
-            !active ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+            !active ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
               "button",
               {
                 type: "button",
@@ -3394,8 +3937,8 @@ function PersistentTogglePill({
                   t("popover.armBtn")
                 ]
               }
-            ) : state.status === "armed" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-active-bar", style: { marginTop: 4 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            ) : state.status === "armed" ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-active-bar", style: { marginTop: 4 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                 "button",
                 {
                   type: "button",
@@ -3408,7 +3951,7 @@ function PersistentTogglePill({
                   children: t("settings.save")
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                 "button",
                 {
                   type: "button",
@@ -3420,15 +3963,15 @@ function PersistentTogglePill({
               )
             ] }) : null
           ] }),
-          error && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { className: "dsh-pm-error", role: "alert", children: error })
+          error && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("p", { className: "dsh-pm-error", role: "alert", children: error })
         ]
       }
     ),
     document.body
   ) : null;
   const triggerTitle = active ? t("pill.activeTitle") : isEffortPill && activeEffortLabel ? t("astra.effortPillAria", { label: activeEffortLabel }) : t("pill.enableTitle");
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
       "button",
       {
         ref: triggerRef,
@@ -3444,9 +3987,9 @@ function PersistentTogglePill({
         "data-effort-tier": isEffortPill && !active ? activeEffortId ?? "none" : void 0,
         onClick: () => setOpen((v) => !v),
         children: [
-          isRunning && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-pm-dot dsh-pm-dot--pulse", "aria-hidden": true }),
-          (!isEffortPill || active || !activeEffortLabel) && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-pm-infinity", "aria-hidden": true, children: "\u221E" }),
-          active && pillLabel ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-pm-mono", children: pillLabel }) : isEffortPill && activeEffortLabel ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: activeEffortLabel }) : pillLabel ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-pm-mono", children: pillLabel }) : null
+          isRunning && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-pm-dot dsh-pm-dot--pulse", "aria-hidden": true }),
+          (!isEffortPill || active || !activeEffortLabel) && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-pm-infinity", "aria-hidden": true, children: "\u221E" }),
+          active && pillLabel ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-pm-mono", children: pillLabel }) : isEffortPill && activeEffortLabel ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: activeEffortLabel }) : pillLabel ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-pm-mono", children: pillLabel }) : null
         ]
       }
     ),
@@ -3455,7 +3998,7 @@ function PersistentTogglePill({
 }
 
 // src/client/components/AstraModelEffortSeat.tsx
-var import_jsx_runtime3 = require("react/jsx-runtime");
+var import_jsx_runtime4 = require("react/jsx-runtime");
 var EMPTY_MODEL_SNAP = {
   available: false,
   loading: false,
@@ -3471,10 +4014,11 @@ function AstraModelEffortSeat({
   locked = false,
   store,
   locale,
-  modelBridge
+  modelBridge,
+  contextBridge
 }) {
-  const modelSnap = (0, import_react4.useSyncExternalStore)(
-    (0, import_react4.useCallback)(
+  const modelSnap = (0, import_react5.useSyncExternalStore)(
+    (0, import_react5.useCallback)(
       (listener) => modelBridge ? modelBridge.subscribe(listener) : () => {
       },
       [modelBridge]
@@ -3482,30 +4026,31 @@ function AstraModelEffortSeat({
     () => modelBridge ? modelBridge.getSnapshot() : EMPTY_MODEL_SNAP,
     () => modelBridge ? modelBridge.getSnapshot() : EMPTY_MODEL_SNAP
   );
-  const [modelMenuOpen, setModelMenuOpen] = (0, import_react4.useState)(false);
-  const [effortOpen, setEffortOpen] = (0, import_react4.useState)(false);
-  const [query, setQuery] = (0, import_react4.useState)("");
-  const [selecting, setSelecting] = (0, import_react4.useState)(false);
-  const [menuCoords, setMenuCoords] = (0, import_react4.useState)({ bottom: 64, left: 16 });
-  const modelBtnRef = (0, import_react4.useRef)(null);
-  const modelMenuRef = (0, import_react4.useRef)(null);
-  const searchInputRef = (0, import_react4.useRef)(null);
-  const t = (0, import_react4.useCallback)(
+  const [modelMenuOpen, setModelMenuOpen] = (0, import_react5.useState)(false);
+  const [effortOpen, setEffortOpen] = (0, import_react5.useState)(false);
+  const [contextOpen, setContextOpen] = (0, import_react5.useState)(false);
+  const [query, setQuery] = (0, import_react5.useState)("");
+  const [selecting, setSelecting] = (0, import_react5.useState)(false);
+  const [menuCoords, setMenuCoords] = (0, import_react5.useState)({ bottom: 64, left: 16 });
+  const modelBtnRef = (0, import_react5.useRef)(null);
+  const modelMenuRef = (0, import_react5.useRef)(null);
+  const searchInputRef = (0, import_react5.useRef)(null);
+  const t = (0, import_react5.useCallback)(
     (key, params) => translate(locale, key, params),
     [locale]
   );
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     if (!modelBridge) return;
     modelBridge.load();
   }, [modelBridge]);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     if (modelMenuOpen) {
       modelBridge?.load();
       setQuery("");
       queueMicrotask(() => searchInputRef.current?.focus());
     }
   }, [modelMenuOpen, modelBridge]);
-  (0, import_react4.useLayoutEffect)(() => {
+  (0, import_react5.useLayoutEffect)(() => {
     if (!modelMenuOpen || !modelBtnRef.current) return;
     const rect = modelBtnRef.current.getBoundingClientRect();
     const width = Math.min(268, window.innerWidth - 24);
@@ -3513,7 +4058,7 @@ function AstraModelEffortSeat({
     const bottom = Math.max(12, window.innerHeight - rect.top + 8);
     setMenuCoords({ bottom, left });
   }, [modelMenuOpen, modelSnap.choices.length]);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     if (!modelMenuOpen) return;
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
@@ -3536,7 +4081,7 @@ function AstraModelEffortSeat({
   }, [modelMenuOpen]);
   const showSearch = modelSnap.choices.length > 4;
   const activeChoice = modelSnap.activeChoice;
-  const groupedChoices = (0, import_react4.useMemo)(() => {
+  const groupedChoices = (0, import_react5.useMemo)(() => {
     const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const map = /* @__PURE__ */ new Map();
     for (const c of modelSnap.choices) {
@@ -3566,8 +4111,8 @@ function AstraModelEffortSeat({
     }
   };
   const showModelTrigger = Boolean(modelBridge && modelSnap.available);
-  const modelMenuPortal = modelMenuOpen && typeof document !== "undefined" ? (0, import_react_dom2.createPortal)(
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+  const modelMenuPortal = modelMenuOpen && typeof document !== "undefined" ? (0, import_react_dom3.createPortal)(
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
       "div",
       {
         ref: modelMenuRef,
@@ -3577,7 +4122,7 @@ function AstraModelEffortSeat({
         "aria-label": t("astra.selectModel"),
         "data-astra-model-menu": true,
         children: [
-          showSearch && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          showSearch && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
             "input",
             {
               ref: searchInputRef,
@@ -3589,11 +4134,11 @@ function AstraModelEffortSeat({
               onChange: (e) => setQuery(e.target.value)
             }
           ),
-          modelSnap.loading && modelSnap.choices.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-empty", children: t("astra.loadingModels") }) : groupedChoices.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-empty", children: query.trim() ? t("astra.noMatchingModels") : t("astra.noModels") }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-model-list", children: groupedChoices.map(([providerId, group]) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-model-group", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-model-provider", children: group.providerName }),
+          modelSnap.loading && modelSnap.choices.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-empty", children: t("astra.loadingModels") }) : groupedChoices.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-empty", children: query.trim() ? t("astra.noMatchingModels") : t("astra.noModels") }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-model-list", children: groupedChoices.map(([providerId, group]) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-model-group", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-model-provider", children: group.providerName }),
             group.items.map((item) => {
               const isSelected = activeChoice?.providerId === item.providerId && activeChoice?.modelId === item.modelId;
-              return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+              return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -3603,14 +4148,14 @@ function AstraModelEffortSeat({
                   disabled: selecting || locked,
                   onClick: () => void handleSelectModel(item),
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-astra-model-name", title: item.modelName, children: item.modelName }),
-                    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-astra-model-meta", children: [
-                      item.efforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-astra-model-tiers", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-astra-model-name", title: item.modelName, children: item.modelName }),
+                    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dsh-astra-model-meta", children: [
+                      item.efforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dsh-astra-model-tiers", children: [
                         item.efforts.length,
                         " ",
                         locale === "zh" ? "\u6863" : "tiers"
                       ] }),
-                      isSelected && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("svg", { viewBox: "0 0 14 14", width: "13", height: "13", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                      isSelected && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("svg", { viewBox: "0 0 14 14", width: "13", height: "13", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
                         "path",
                         {
                           d: "M2.5 7.2L5.5 10.2L11.5 3.8",
@@ -3632,9 +4177,9 @@ function AstraModelEffortSeat({
     ),
     document.body
   ) : null;
-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-seat", "data-astra-model-seat": true, children: [
-    showModelTrigger && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-seat", "data-astra-model-seat": true, children: [
+    showModelTrigger && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
         "button",
         {
           ref: modelBtnRef,
@@ -3648,10 +4193,11 @@ function AstraModelEffortSeat({
           "data-astra-model-trigger": true,
           onClick: () => {
             setEffortOpen(false);
+            setContextOpen(false);
             setModelMenuOpen((v) => !v);
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
               "svg",
               {
                 className: "dsh-astra-model-icon",
@@ -3662,19 +4208,19 @@ function AstraModelEffortSeat({
                 strokeWidth: "1.2",
                 "aria-hidden": true,
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("ellipse", { cx: "7.5", cy: "4", rx: "5.2", ry: "2", stroke: "currentColor" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("path", { d: "M2.3 4v8c0 1.1 2.3 2 5.2 2s5.2-.9 5.2-2V4", stroke: "currentColor" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("path", { d: "M2.3 8c0 1.1 2.3 2 5.2 2s5.2-.9 5.2-2", stroke: "currentColor" })
+                  /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("ellipse", { cx: "7.5", cy: "4", rx: "5.2", ry: "2", stroke: "currentColor" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: "M2.3 4v8c0 1.1 2.3 2 5.2 2s5.2-.9 5.2-2V4", stroke: "currentColor" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: "M2.3 8c0 1.1 2.3 2 5.2 2s5.2-.9 5.2-2", stroke: "currentColor" })
                 ]
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-astra-model-text", children: modelLabel })
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-astra-model-text", children: modelLabel })
           ]
         }
       ),
       modelMenuPortal
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
       PersistentTogglePill,
       {
         sessionId,
@@ -3685,8 +4231,29 @@ function AstraModelEffortSeat({
         disabled: locked,
         open: effortOpen,
         onOpenChange: (next) => {
-          if (next) setModelMenuOpen(false);
+          if (next) {
+            setModelMenuOpen(false);
+            setContextOpen(false);
+          }
           setEffortOpen(next);
+        }
+      }
+    ),
+    contextBridge && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      AstraContextRing,
+      {
+        sessionId,
+        store,
+        locale,
+        contextBridge,
+        modelName: activeChoice?.modelName,
+        open: contextOpen,
+        onOpenChange: (next) => {
+          if (next) {
+            setModelMenuOpen(false);
+            setEffortOpen(false);
+          }
+          setContextOpen(next);
         }
       }
     )
@@ -3694,16 +4261,16 @@ function AstraModelEffortSeat({
 }
 
 // src/client/components/PersistentSettingsSection.tsx
-var import_react5 = require("react");
-var import_jsx_runtime4 = require("react/jsx-runtime");
+var import_react6 = require("react");
+var import_jsx_runtime5 = require("react/jsx-runtime");
 function PersistentSettingsSection({ store, locale }) {
   const remoteConfig = usePersistentConfig(store);
   const activeSessions = useActivePersistentSessions(store);
-  const [draft, setDraft] = (0, import_react5.useState)(remoteConfig);
-  const [saving, setSaving] = (0, import_react5.useState)(false);
-  const [savedNotice, setSavedNotice] = (0, import_react5.useState)(false);
-  const [error, setError] = (0, import_react5.useState)(null);
-  (0, import_react5.useEffect)(() => {
+  const [draft, setDraft] = (0, import_react6.useState)(remoteConfig);
+  const [saving, setSaving] = (0, import_react6.useState)(false);
+  const [savedNotice, setSavedNotice] = (0, import_react6.useState)(false);
+  const [error, setError] = (0, import_react6.useState)(null);
+  (0, import_react6.useEffect)(() => {
     setDraft(remoteConfig);
   }, [remoteConfig]);
   const t = (key, params) => translate(locale, key, params);
@@ -3732,19 +4299,19 @@ function PersistentSettingsSection({ store, locale }) {
       setSaving(false);
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("section", { className: "dsh-pm-settings", "data-persistent-settings": true, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("h2", { style: { margin: "0 0 4px", fontSize: 18 }, children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { className: "dsh-pm-settings", "data-persistent-settings": true, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("h2", { style: { margin: "0 0 4px", fontSize: 18 }, children: [
         "\u221E ",
         t("settings.title")
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { style: { margin: 0, opacity: 0.72, fontSize: 13 }, children: t("settings.subtitle") })
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { style: { margin: 0, opacity: 0.72, fontSize: 13 }, children: t("settings.subtitle") })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-pm-settings-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-pm-settings-grid", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-label", children: t("settings.defaultDuration") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dsh-pm-settings-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dsh-pm-settings-grid", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dsh-pm-label", children: t("settings.defaultDuration") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "input",
             {
               className: "dsh-pm-input",
@@ -3756,9 +4323,9 @@ function PersistentSettingsSection({ store, locale }) {
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxDuration") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxDuration") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "input",
             {
               className: "dsh-pm-input",
@@ -3770,9 +4337,9 @@ function PersistentSettingsSection({ store, locale }) {
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxTurns") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxTurns") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "input",
             {
               className: "dsh-pm-input",
@@ -3784,9 +4351,9 @@ function PersistentSettingsSection({ store, locale }) {
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-label", children: t("settings.wrapUpLeadMinutes") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dsh-pm-label", children: t("settings.wrapUpLeadMinutes") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "input",
             {
               className: "dsh-pm-input",
@@ -3798,9 +4365,9 @@ function PersistentSettingsSection({ store, locale }) {
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-label", children: t("settings.cooldownMs") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dsh-pm-label", children: t("settings.cooldownMs") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "input",
             {
               className: "dsh-pm-input",
@@ -3813,9 +4380,9 @@ function PersistentSettingsSection({ store, locale }) {
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxConsecutiveErrors") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxConsecutiveErrors") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "input",
             {
               className: "dsh-pm-input",
@@ -3827,9 +4394,9 @@ function PersistentSettingsSection({ store, locale }) {
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxStagnantTurns") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxStagnantTurns") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "input",
             {
               className: "dsh-pm-input",
@@ -3842,8 +4409,8 @@ function PersistentSettingsSection({ store, locale }) {
           )
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: "dsh-pm-checkbox-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { className: "dsh-pm-checkbox-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
           "input",
           {
             type: "checkbox",
@@ -3851,10 +4418,10 @@ function PersistentSettingsSection({ store, locale }) {
             onChange: (e) => setDraft((d) => ({ ...d, requireSelfAudit: e.target.checked }))
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: t("settings.requireSelfAudit") })
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: t("settings.requireSelfAudit") })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: "dsh-pm-checkbox-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { className: "dsh-pm-checkbox-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
           "input",
           {
             type: "checkbox",
@@ -3862,10 +4429,10 @@ function PersistentSettingsSection({ store, locale }) {
             onChange: (e) => setDraft((d) => ({ ...d, resumeOnStartup: e.target.checked }))
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: t("settings.resumeOnStartup") })
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: t("settings.resumeOnStartup") })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: "dsh-pm-checkbox-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { className: "dsh-pm-checkbox-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
           "input",
           {
             type: "checkbox",
@@ -3879,10 +4446,10 @@ function PersistentSettingsSection({ store, locale }) {
             }
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: t("settings.notifications") })
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: t("settings.notifications") })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-pm-btn-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dsh-pm-btn-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
           "button",
           {
             type: "button",
@@ -3893,7 +4460,7 @@ function PersistentSettingsSection({ store, locale }) {
             children: savedNotice ? t("settings.saved") : t("settings.save")
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
           "button",
           {
             type: "button",
@@ -3904,19 +4471,19 @@ function PersistentSettingsSection({ store, locale }) {
           }
         )
       ] }),
-      error && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "dsh-pm-error", role: "alert", children: error })
+      error && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "dsh-pm-error", role: "alert", children: error })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-pm-settings-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("strong", { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dsh-pm-settings-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
         t("settings.activeSessions"),
         " (",
         activeSessions.length,
         ")"
       ] }),
-      activeSessions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { style: { opacity: 0.7 }, children: t("settings.noActiveSessions") }) : activeSessions.map((session) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-pm-session-item", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { style: { fontWeight: 600 }, children: session.goal || session.sessionId }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { fontSize: 12, opacity: 0.75 }, className: "dsh-pm-mono", children: [
+      activeSessions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { opacity: 0.7 }, children: t("settings.noActiveSessions") }) : activeSessions.map((session) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dsh-pm-session-item", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { fontWeight: 600 }, children: session.goal || session.sessionId }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { fontSize: 12, opacity: 0.75 }, className: "dsh-pm-mono", children: [
             t(`status.${session.status}`),
             " \xB7 ",
             t("dock.turn"),
@@ -3928,7 +4495,7 @@ function PersistentSettingsSection({ store, locale }) {
             formatDurationMs(session.budgetMs, { showSeconds: false })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
           "button",
           {
             type: "button",
@@ -3943,8 +4510,8 @@ function PersistentSettingsSection({ store, locale }) {
 }
 
 // src/client/components/PersistentStatusDock.tsx
-var import_react6 = require("react");
-var import_jsx_runtime5 = require("react/jsx-runtime");
+var import_react7 = require("react");
+var import_jsx_runtime6 = require("react/jsx-runtime");
 function PersistentStatusDock({
   sessionId,
   store,
@@ -3954,9 +4521,9 @@ function PersistentStatusDock({
   const state = usePersistentSession(store, sessionId);
   const isTicking = state.status === "running" || state.status === "recovering";
   const now = useLiveNow(store, isTicking);
-  const [expanded, setExpanded] = (0, import_react6.useState)(false);
-  const [busy, setBusy] = (0, import_react6.useState)(false);
-  const [error, setError] = (0, import_react6.useState)(null);
+  const [expanded, setExpanded] = (0, import_react7.useState)(false);
+  const [busy, setBusy] = (0, import_react7.useState)(false);
+  const [error, setError] = (0, import_react7.useState)(null);
   if (state.status === "inactive") return null;
   const t = (key, params) => translate(locale, key, params);
   const effectiveNow = state.pausedAt ?? now;
@@ -3994,23 +4561,23 @@ function PersistentStatusDock({
       void runAction(() => store.steer(sessionId, option));
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: dockClass, "data-persistent-dock": true, "data-status": state.status, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dsh-pm-dock-row", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: badgeClass, children: [
-        isTicking && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dsh-pm-dot dsh-pm-dot--pulse", "aria-hidden": true }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "aria-hidden": true, children: "\u221E" }),
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: dockClass, "data-persistent-dock": true, "data-status": state.status, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dsh-pm-dock-row", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: badgeClass, children: [
+        isTicking && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dsh-pm-dot dsh-pm-dot--pulse", "aria-hidden": true }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "aria-hidden": true, children: "\u221E" }),
         t(`status.${state.status}`)
       ] }),
-      state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dsh-pm-phase-chip", children: t(`phase.${state.phase}`) }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "dsh-pm-dock-meta dsh-pm-mono", children: [
-        state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+      state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dsh-pm-phase-chip", children: t(`phase.${state.phase}`) }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dsh-pm-dock-meta dsh-pm-mono", children: [
+        state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
             t("dock.remaining"),
             ": ",
             formatDurationMs(remainingMs)
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\xB7" }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: "\xB7" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
             t("dock.turn"),
             " ",
             state.turnCount,
@@ -4018,16 +4585,16 @@ function PersistentStatusDock({
             state.maxTurns
           ] })
         ] }),
-        state.status === "armed" && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+        state.status === "armed" && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
           formatDurationMs(state.budgetMs, { showSeconds: false }),
           " \xB7 ",
           state.maxTurns,
           " turns"
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dsh-pm-dock-summary", title: latestCheckpoint?.summary ?? state.goal, children: latestCheckpoint ? latestCheckpoint.summary : state.finalReport?.summary ?? state.stopReason ?? (state.goal || t("dock.noGoalYet")) }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dsh-pm-dock-actions", children: [
-        state.status === "armed" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dsh-pm-dock-summary", title: latestCheckpoint?.summary ?? state.goal, children: latestCheckpoint ? latestCheckpoint.summary : state.finalReport?.summary ?? state.stopReason ?? (state.goal || t("dock.noGoalYet")) }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dsh-pm-dock-actions", children: [
+        state.status === "armed" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "button",
           {
             type: "button",
@@ -4037,8 +4604,8 @@ function PersistentStatusDock({
             children: t("popover.disarmBtn")
           }
         ),
-        (state.status === "running" || state.status === "recovering") && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        (state.status === "running" || state.status === "recovering") && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "button",
             {
               type: "button",
@@ -4048,7 +4615,7 @@ function PersistentStatusDock({
               children: t("popover.pauseBtn")
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "button",
             {
               type: "button",
@@ -4058,7 +4625,7 @@ function PersistentStatusDock({
               children: t("popover.extend30")
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "button",
             {
               type: "button",
@@ -4069,8 +4636,8 @@ function PersistentStatusDock({
             }
           )
         ] }),
-        (state.status === "paused_user" || state.status === "paused_need_input") && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        (state.status === "paused_user" || state.status === "paused_need_input") && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "button",
             {
               type: "button",
@@ -4080,7 +4647,7 @@ function PersistentStatusDock({
               children: t("popover.resumeBtn")
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "button",
             {
               type: "button",
@@ -4090,7 +4657,7 @@ function PersistentStatusDock({
               children: t("popover.extend30")
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "button",
             {
               type: "button",
@@ -4101,7 +4668,7 @@ function PersistentStatusDock({
             }
           )
         ] }),
-        state.status === "stopped_budget" && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        state.status === "stopped_budget" && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
           "button",
           {
             type: "button",
@@ -4118,7 +4685,7 @@ function PersistentStatusDock({
             ]
           }
         ),
-        state.status === "stopped_circuit_breaker" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        state.status === "stopped_circuit_breaker" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "button",
           {
             type: "button",
@@ -4128,7 +4695,7 @@ function PersistentStatusDock({
             children: t("popover.resumeBtn")
           }
         ),
-        state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "button",
           {
             type: "button",
@@ -4137,7 +4704,7 @@ function PersistentStatusDock({
             children: expanded ? t("dock.collapse") : t("dock.details")
           }
         ),
-        isTerminal && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        isTerminal && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "button",
           {
             type: "button",
@@ -4149,19 +4716,19 @@ function PersistentStatusDock({
         )
       ] })
     ] }),
-    state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dsh-pm-progress", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dsh-pm-progress-fill", style: { width: `${progressPct}%` } }) }),
-    state.restartedOnHostBoot && state.status === "paused_user" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dsh-pm-callout", role: "status", children: t("dock.restartedNotice") }),
-    state.status === "recovering" && state.recovery && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dsh-pm-callout", role: "status", children: t("dock.recoveringMsg", {
+    state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dsh-pm-progress", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dsh-pm-progress-fill", style: { width: `${progressPct}%` } }) }),
+    state.restartedOnHostBoot && state.status === "paused_user" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dsh-pm-callout", role: "status", children: t("dock.restartedNotice") }),
+    state.status === "recovering" && state.recovery && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dsh-pm-callout", role: "status", children: t("dock.recoveringMsg", {
       reason: state.recovery.reason,
       delay: formatDurationMs(Math.max(0, state.recovery.nextRetryAt - now)),
       attempt: state.recovery.attempt,
       max: state.recovery.maxAttempts
     }) }),
-    state.status === "paused_need_input" && state.pendingInput && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dsh-pm-callout", role: "alert", "data-persistent-need-input": true, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dsh-pm-callout-title", children: t("dock.needInputTitle") }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { children: state.pendingInput.question }),
-      state.pendingInput.context && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { opacity: 0.8, marginTop: 4 }, children: state.pendingInput.context }),
-      state.pendingInput.options && state.pendingInput.options.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dsh-pm-options", children: state.pendingInput.options.map((opt) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    state.status === "paused_need_input" && state.pendingInput && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dsh-pm-callout", role: "alert", "data-persistent-need-input": true, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dsh-pm-callout-title", children: t("dock.needInputTitle") }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { children: state.pendingInput.question }),
+      state.pendingInput.context && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { style: { opacity: 0.8, marginTop: 4 }, children: state.pendingInput.context }),
+      state.pendingInput.options && state.pendingInput.options.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dsh-pm-options", children: state.pendingInput.options.map((opt) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         "button",
         {
           type: "button",
@@ -4172,16 +4739,16 @@ function PersistentStatusDock({
         opt
       )) })
     ] }),
-    error && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "dsh-pm-error", role: "alert", children: error }),
-    expanded && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dsh-pm-drawer", "data-persistent-drawer": true, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
+    error && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "dsh-pm-error", role: "alert", children: error }),
+    expanded && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dsh-pm-drawer", "data-persistent-drawer": true, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("strong", { children: [
           t("dock.goalLabel"),
           ":"
         ] }),
         " ",
         state.goal || t("dock.noGoalYet"),
-        state.startedAt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "dsh-pm-mono", style: { marginLeft: 8, opacity: 0.75 }, children: [
+        state.startedAt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dsh-pm-mono", style: { marginLeft: 8, opacity: 0.75 }, children: [
           "(",
           t("dock.elapsed"),
           ": ",
@@ -4189,24 +4756,24 @@ function PersistentStatusDock({
           ")"
         ] })
       ] }),
-      state.steeringHistory.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
+      state.steeringHistory.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("strong", { children: [
           t("dock.steeringTitle"),
           " (",
           state.steeringHistory.length,
           "):"
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.steeringHistory.map((item) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("li", { children: item.text }, item.id)) })
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.steeringHistory.map((item) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: item.text }, item.id)) })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("strong", { children: [
           t("dock.checkpointsTitle"),
           " (",
           state.checkpoints.length,
           "):"
         ] }),
-        state.checkpoints.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { marginLeft: 6, opacity: 0.7 }, children: t("dock.noCheckpoints") }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.checkpoints.map((cp) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("li", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
+        state.checkpoints.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { style: { marginLeft: 6, opacity: 0.7 }, children: t("dock.noCheckpoints") }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.checkpoints.map((cp) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("li", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("strong", { children: [
             "[Turn ",
             cp.turn,
             " \xB7 ",
@@ -4217,27 +4784,27 @@ function PersistentStatusDock({
           cp.summary
         ] }, cp.id)) })
       ] }),
-      state.finalReport && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
+      state.finalReport && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("strong", { children: [
           t("dock.verifiedTitle"),
           " (",
           state.finalReport.verifiedCriteria.length,
           "):"
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.finalReport.verifiedCriteria.map((vc, idx) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("li", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.finalReport.verifiedCriteria.map((vc, idx) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("li", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("strong", { children: [
             vc.criterion,
             ":"
           ] }),
           " ",
           vc.evidence
         ] }, idx)) }),
-        state.finalReport.remainingCaveats.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { marginTop: 6 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
+        state.finalReport.remainingCaveats.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { style: { marginTop: 6 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("strong", { children: [
             t("dock.caveatsTitle"),
             ":"
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.finalReport.remainingCaveats.map((c, idx) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("li", { children: c }, idx)) })
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.finalReport.remainingCaveats.map((c, idx) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: c }, idx)) })
         ] })
       ] })
     ] })
@@ -5579,6 +6146,408 @@ var PERSISTENT_MODE_CSS = `
   border-radius: 8px;
   border: 1px solid var(--dsw-alias-border-l1, rgba(128, 128, 128, 0.18));
 }
+
+/* =========================================================================
+ * Enriched Context & Token Telemetry Ring (AstraContextRing)
+ * ========================================================================= */
+/* Hide duplicate bare native context ring when AstraContextRing is present */
+[data-composer-card]:has(.dsh-astra-ctx-ring) ~ [data-composer-dock] > span:has(> button[aria-haspopup="dialog"] svg circle[stroke-dasharray]),
+[data-composer-card]:has(.dsh-astra-ctx-ring) [data-dsh-claude-context-meter] {
+  display: none !important;
+}
+
+.dsh-astra-ctx-ring {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 5px;
+  border: none;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  font-family: inherit;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  flex: none;
+  outline: none;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.dsh-astra-ctx-ring:hover,
+.dsh-astra-ctx-ring--open {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+  color: var(--dsw-alias-label-primary, #111827);
+}
+
+.dsh-astra-ctx-ring:focus-visible {
+  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #4d6bfe));
+}
+
+.dsh-astra-ctx-ring--high {
+  color: #ea580c;
+}
+
+.dsh-astra-ctx-ring--critical {
+  color: #ef4444;
+}
+
+.dsh-astra-ctx-svg {
+  display: block;
+  flex: none;
+}
+
+.dsh-astra-ctx-track {
+  fill: none;
+  stroke: var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.3));
+  stroke-width: 2;
+}
+
+.dsh-astra-ctx-arc {
+  fill: none;
+  stroke: var(--dsw-alias-state-business-primary, #4d6bfe);
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.35s ease, stroke 0.25s ease;
+}
+
+.dsh-astra-ctx-arc--healthy { stroke: #10b981; }
+.dsh-astra-ctx-arc--moderate { stroke: #4b7cf8; }
+.dsh-astra-ctx-arc--high { stroke: #f59e0b; }
+.dsh-astra-ctx-arc--critical { stroke: #ef4444; }
+
+.dsh-astra-ctx-ring-pct {
+  letter-spacing: -0.02em;
+}
+
+/* Enriched Theme-Following Context Popover */
+.dsh-astra-ctx-card {
+  position: fixed;
+  z-index: 9999;
+  width: 276px;
+  max-width: calc(100vw - 24px);
+  border-radius: 14px;
+  border: 1px solid var(--dsw-alias-border-inverted, var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.1)));
+  background: linear-gradient(var(--dsw-specific-menu, var(--dsw-alias-bg-base, #ffffff)), var(--dsw-specific-menu, var(--dsw-alias-bg-base, #ffffff))), var(--dsw-alias-bg-base, #ffffff);
+  backdrop-filter: var(--dsw-menu-backdrop-filter, blur(18px));
+  -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter, blur(18px));
+  color: var(--dsw-alias-label-primary, #111827);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  box-shadow: var(--dsw-elevation-prominent, var(--dsw-shadow-lv3, 0 12px 28px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.08)));
+  padding: 11px 13px;
+  box-sizing: border-box;
+  font-family: inherit;
+  animation: dsh-astra-pop 0.15s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.dsh-astra-ctx-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dsh-astra-ctx-head-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.dsh-astra-ctx-pct {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-primary, #111827);
+}
+
+.dsh-astra-ctx-pct--high { color: #d97706; }
+.dsh-astra-ctx-pct--critical { color: #ef4444; }
+
+.dsh-astra-ctx-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-module-platform, rgba(128, 128, 128, 0.12));
+  color: var(--dsw-alias-label-secondary, #6b7280);
+}
+
+.dsh-astra-ctx-badge--healthy {
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+}
+
+.dsh-astra-ctx-badge--moderate {
+  background: rgba(75, 124, 248, 0.14);
+  color: var(--dsw-alias-state-business-primary, #3b66f5);
+}
+
+.dsh-astra-ctx-badge--high {
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+}
+
+.dsh-astra-ctx-badge--critical {
+  background: rgba(239, 68, 68, 0.15);
+  color: #dc2626;
+}
+
+.dsh-astra-ctx-mode {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1.5px 5px;
+  border-radius: 999px;
+}
+
+.dsh-astra-ctx-mode--ultra {
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+}
+
+.dsh-astra-ctx-mode--persistent {
+  background: rgba(139, 92, 246, 0.16);
+  color: #8b5cf6;
+}
+
+.dsh-astra-ctx-head-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  min-width: 0;
+}
+
+.dsh-astra-ctx-figures {
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-primary, #111827);
+  white-space: nowrap;
+}
+
+.dsh-astra-ctx-sub {
+  font-size: 10.5px;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Stacked Context Bar */
+.dsh-astra-ctx-bar {
+  display: flex;
+  gap: 1.5px;
+  height: 6px;
+  margin: 9px 0 10px;
+  corner-shape: round;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-module-platform, rgba(128, 128, 128, 0.14));
+  overflow: hidden;
+}
+
+.dsh-astra-ctx-seg {
+  height: 100%;
+  min-width: 2px;
+  border-radius: 1px;
+  transition: width 0.3s ease;
+}
+
+.dsh-astra-ctx-seg--system { background: #4b7cf8; }
+.dsh-astra-ctx-seg--tools { background: #8b5cf6; }
+.dsh-astra-ctx-seg--messages { background: #14b8a6; }
+.dsh-astra-ctx-seg--healthy { background: #10b981; }
+.dsh-astra-ctx-seg--moderate { background: #4b7cf8; }
+.dsh-astra-ctx-seg--high { background: #f59e0b; }
+.dsh-astra-ctx-seg--critical { background: #ef4444; }
+
+/* Composition Breakdown Rows */
+.dsh-astra-ctx-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dsh-astra-ctx-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.dsh-astra-ctx-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-secondary, #6b7280);
+}
+
+.dsh-astra-ctx-dot {
+  width: 7px;
+  height: 7px;
+  corner-shape: round;
+  border-radius: 2px;
+  flex: none;
+}
+
+.dsh-astra-ctx-dot--system { background: #4b7cf8; }
+.dsh-astra-ctx-dot--tools { background: #8b5cf6; }
+.dsh-astra-ctx-dot--messages { background: #14b8a6; }
+.dsh-astra-ctx-dot--free { background: var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.32)); }
+
+.dsh-astra-ctx-row-val {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-primary, #111827);
+}
+
+.dsh-astra-ctx-row-pct {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
+  min-width: 30px;
+  text-align: right;
+}
+
+/* Cumulative Token & KV Cache Card */
+.dsh-astra-ctx-usage {
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--dsw-alias-border-l1, rgba(15, 23, 42, 0.08));
+}
+
+.dsh-astra-ctx-usage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
+  margin-bottom: 6px;
+}
+
+.dsh-astra-ctx-usage-total {
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-primary, #111827);
+}
+
+.dsh-astra-ctx-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.dsh-astra-ctx-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-module-platform, rgba(128, 128, 128, 0.06));
+}
+
+.dsh-astra-ctx-tile-label {
+  font-size: 10px;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
+}
+
+.dsh-astra-ctx-tile-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-primary, #111827);
+  line-height: 1.2;
+}
+
+.dsh-astra-ctx-tile-val--good {
+  color: #10b981;
+}
+
+.dsh-astra-ctx-tile-sub {
+  font-size: 9.5px;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
+  font-variant-numeric: tabular-nums;
+}
+
+.dsh-astra-ctx-hitbar {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.2));
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.dsh-astra-ctx-hitbar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #34d399);
+  transition: width 0.3s ease;
+}
+
+.dsh-astra-ctx-empty {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
+  padding: 2px 0 4px;
+}
+
+/* Footer Compact Action */
+.dsh-astra-ctx-footer {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l1, rgba(15, 23, 42, 0.08));
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dsh-astra-ctx-compact-btn {
+  width: 100%;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.12));
+  background: var(--dsw-alias-bg-module-platform, rgba(128, 128, 128, 0.06));
+  color: var(--dsw-alias-label-primary, #111827);
+  font-size: 11px;
+  font-weight: 500;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.dsh-astra-ctx-compact-btn:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.14));
+}
+
+.dsh-astra-ctx-compact-btn:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.dsh-astra-ctx-feedback {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: #10b981;
+  text-align: center;
+}
+
+.dsh-astra-ctx-feedback--err {
+  color: var(--dsw-alias-state-error-primary, #ef4444);
+}
 `;
 var styleMountCount = 0;
 function mountPersistentStyles() {
@@ -5600,23 +6569,25 @@ function mountPersistentStyles() {
 }
 
 // src/client/index.tsx
-var import_jsx_runtime6 = require("react/jsx-runtime");
+var import_jsx_runtime7 = require("react/jsx-runtime");
 var inject = ["slots"];
 function ModelSeatSlotAdapter({
   sessionId,
   locked,
   store,
   getLocale,
-  modelBridge
+  modelBridge,
+  contextBridge
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
     AstraModelEffortSeat,
     {
       sessionId,
       locked,
       store,
       locale: getLocale(),
-      modelBridge
+      modelBridge,
+      contextBridge
     }
   );
 }
@@ -5624,7 +6595,7 @@ function DockSlotAdapter({ sessionId, store, getLocale, inputActions }) {
   const onSelectOption = typeof inputActions?.setDraft === "function" ? (optionText) => {
     inputActions.setDraft(optionText);
   } : void 0;
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
     PersistentStatusDock,
     {
       sessionId,
@@ -5635,7 +6606,7 @@ function DockSlotAdapter({ sessionId, store, getLocale, inputActions }) {
   );
 }
 function SettingsSlotAdapter({ store, getLocale }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
     PersistentSettingsSection,
     {
       store,
@@ -5644,7 +6615,7 @@ function SettingsSlotAdapter({ store, getLocale }) {
   );
 }
 function SettingsIconAdapter({ size }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
     "span",
     {
       "aria-hidden": true,
@@ -5701,11 +6672,13 @@ function apply(ctx) {
     const sessions = getter?.call(scope, "sessions");
     const supportsSubagentModel = typeof getter?.call(scope, "remote.subagents")?.selectModelByUser === "function";
     const bridgeCache = /* @__PURE__ */ new WeakMap();
+    const contextCache = /* @__PURE__ */ new WeakMap();
     scope.slots.inject("conversation.input.model", () => scope.slots.register({
       name: "conversation.input.model",
       priority: -100,
       inject: (sessionId) => {
         let modelBridge;
+        let contextBridge;
         if (models && typeof models.directoryFor === "function") {
           try {
             const address = sessions?.subagentAddress?.(sessionId);
@@ -5722,11 +6695,29 @@ function apply(ctx) {
             modelBridge = void 0;
           }
         }
+        if (sessions && typeof sessions.binding === "function") {
+          try {
+            const binding = sessions.binding(sessionId);
+            const projections = binding?.session?.projections;
+            if (projections) {
+              const cachedCtx = contextCache.get(projections);
+              if (cachedCtx) {
+                contextBridge = cachedCtx;
+              } else {
+                contextBridge = createSessionContextBridge(projections);
+                contextCache.set(projections, contextBridge);
+              }
+            }
+          } catch {
+            contextBridge = void 0;
+          }
+        }
         return {
           sessionId,
           store,
           getLocale,
-          modelBridge
+          modelBridge,
+          contextBridge
         };
       }
     }, ModelSeatSlotAdapter));

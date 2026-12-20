@@ -23,8 +23,10 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { translate, type PersistentLocale } from '../../shared/i18n.ts';
+import type { SessionContextBridge } from '../context-bridge.ts';
 import type { SessionModelBridge } from '../model-efforts.ts';
 import type { PersistentClientStore } from '../store.ts';
+import { AstraContextRing } from './AstraContextRing.tsx';
 import { PersistentTogglePill } from './PersistentTogglePill.tsx';
 
 export interface AstraModelEffortSeatProps {
@@ -33,6 +35,7 @@ export interface AstraModelEffortSeatProps {
   readonly store: PersistentClientStore;
   readonly locale: PersistentLocale;
   readonly modelBridge?: SessionModelBridge;
+  readonly contextBridge?: SessionContextBridge;
 }
 
 const EMPTY_MODEL_SNAP = {
@@ -52,6 +55,7 @@ export function AstraModelEffortSeat({
   store,
   locale,
   modelBridge,
+  contextBridge,
 }: AstraModelEffortSeatProps) {
   const modelSnap = useSyncExternalStore(
     useCallback(
@@ -64,6 +68,7 @@ export function AstraModelEffortSeat({
 
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [effortOpen, setEffortOpen] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [selecting, setSelecting] = useState(false);
   const [menuCoords, setMenuCoords] = useState<{ bottom: number; left: number }>({ bottom: 64, left: 16 });
@@ -261,6 +266,7 @@ export function AstraModelEffortSeat({
             data-astra-model-trigger
             onClick={() => {
               setEffortOpen(false);
+              setContextOpen(false);
               setModelMenuOpen(v => !v);
             }}
           >
@@ -293,10 +299,31 @@ export function AstraModelEffortSeat({
         disabled={locked}
         open={effortOpen}
         onOpenChange={(next) => {
-          if (next) setModelMenuOpen(false);
+          if (next) {
+            setModelMenuOpen(false);
+            setContextOpen(false);
+          }
           setEffortOpen(next);
         }}
       />
+
+      {contextBridge && (
+        <AstraContextRing
+          sessionId={sessionId}
+          store={store}
+          locale={locale}
+          contextBridge={contextBridge}
+          modelName={activeChoice?.modelName}
+          open={contextOpen}
+          onOpenChange={(next) => {
+            if (next) {
+              setModelMenuOpen(false);
+              setEffortOpen(false);
+            }
+            setContextOpen(next);
+          }}
+        />
+      )}
     </div>
   );
 }
