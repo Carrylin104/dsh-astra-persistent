@@ -1,8 +1,10 @@
 window.__ModuleLoader__.load({id:"dsh-astra-persistent",factory:function(require){var module={exports:{}};var exports=module.exports;
 "use strict";
+var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -16,12 +18,21 @@ var __copyProps = (to, from, except, desc) => {
   }
   return to;
 };
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
 // src/client/index.tsx
 var client_exports = {};
 __export(client_exports, {
   AstraCosmicSlider: () => AstraCosmicSlider,
+  AstraModelEffortSeat: () => AstraModelEffortSeat,
   PersistentClientStore: () => PersistentClientStore,
   PersistentSettingsSection: () => PersistentSettingsSection,
   PersistentStatusDock: () => PersistentStatusDock,
@@ -33,6 +44,1286 @@ __export(client_exports, {
   inject: () => inject
 });
 module.exports = __toCommonJS(client_exports);
+var React = __toESM(require("react"), 1);
+
+// src/auto-reasoning/client-source.js
+function createClientPlugin(React2, policy, ui) {
+  const { LEVELS: LEVELS2, LABELS: LABELS2, levelsFromEfforts: levelsFromEfforts2, commonLevels: commonLevels2, compatiblePresets: compatiblePresets2, identifyPreset: identifyPreset2, modelPresets: modelPresets2, identifyModelPreset: identifyModelPreset2, presetOps: presetOps2, automaticModel: automaticModel2, automaticOps: automaticOps2, automaticPresetOps: automaticPresetOps2, strengthSelection: strengthSelection2, strengthOps: strengthOps2, upstreamOps: upstreamOps2, upstreamRemoteContribution: upstreamRemoteContribution2 } = policy;
+  const { Button, Switch, Menu, IconChevronDownOutlineRegular } = ui;
+  const h = React2.createElement;
+  const css = `
+  .dar {
+    --dar-rule:var(--dsw-alias-border-l2);
+    --dar-subtle:var(--dsw-alias-label-secondary);
+    --dar-surface:var(--dsw-alias-bg-module-platform);
+    --dar-focus:var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));
+    container:dar-layout / inline-size;
+    display:grid; gap:20px; width:100%; max-width:960px; min-width:0;
+    color:var(--dsw-alias-label-primary); font:inherit;
+  }
+  .dar [hidden] { display:none !important; }
+  .dar-visually-hidden { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .dar-title { margin:0; font-size:20px; font-weight:600; line-height:28px; }
+  .dar-intro { margin:4px 0 0; color:var(--dar-subtle); font-size:13px; line-height:20px; }
+  .dar-settings { display:grid; }
+  .dar-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 16px; padding:11px 0; border-bottom:1px solid var(--dar-rule); }
+  .dar-row:last-child { border-bottom:none; }
+  .dar-row-copy { flex:1 1 160px; min-width:0; }
+  .dar-row-title { font-size:13px; font-weight:500; line-height:20px; }
+  .dar-description { margin:2px 0 0; color:var(--dar-subtle); font-size:12px; line-height:18px; }
+  .dar-selector { gap:8px; min-width:0; max-width:100%; background:var(--dar-surface); font-family:inherit; }
+  .dar-selector-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dar-chevron { flex:none; }
+  .dar-section, .dar-providers { display:grid; gap:12px; min-width:0; }
+  .dar-section-head, .dar-provider-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; }
+  .dar-section-title, .dar-provider-name { margin:0; font-size:14px; font-weight:600; line-height:22px; overflow-wrap:anywhere; }
+  .dar-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+  .dar-actions > button { max-width:100%; }
+  .dar-card { min-width:0; border:1px solid var(--dsw-alias-settings-card-stroke,var(--dar-rule)); border-radius:var(--dsw-radius-xl,12px); background:var(--dsw-alias-settings-card-fill); }
+  .dar-provider-head { padding:12px 14px; }
+  .dar-provider-identity { flex:1 1 145px; min-width:0; }
+  .dar-provider-id, .dar-model-id { display:block; overflow-wrap:anywhere; }
+  .dar-provider-default { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-width:0; }
+  .dar-provider-note { padding:0 14px 12px; }
+  .dar-model { min-width:0; border-top:1px solid var(--dar-rule); }
+  .dar-model-summary { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px 12px; padding:10px 14px; list-style:none; cursor:pointer; }
+  .dar-model-summary::-webkit-details-marker { display:none; }
+  .dar-model-summary:hover, .dar-model[open] > .dar-model-summary { background:var(--dar-surface); }
+  .dar-model:last-child:not([open]) > .dar-model-summary { border-radius:0 0 var(--dsw-radius-xl,12px) var(--dsw-radius-xl,12px); }
+  .dar-model-name { display:block; font-size:13px; font-weight:500; line-height:20px; overflow-wrap:anywhere; }
+  .dar-model-summary > .dar-levels, .dar-model-summary > .dar-model-state { grid-column:1/-1; grid-row:2; }
+  .dar-model-disclosure { display:flex; align-items:center; gap:6px; grid-column:2; grid-row:1; color:var(--dar-subtle); font-size:12px; }
+  .dar-model-disclosure svg { width:14px; height:14px; transform:rotate(-90deg); }
+  .dar-model[open] > .dar-model-summary .dar-model-disclosure svg { transform:none; }
+  .dar-levels { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+  .dar-level { padding:0 6px; border:1px solid var(--dar-rule); border-radius:var(--dsw-radius-xs,4px); color:var(--dar-subtle); font-size:11px; line-height:18px; }
+  .dar-meta { margin:0; color:var(--dar-subtle); font-size:12px; line-height:18px; overflow-wrap:anywhere; }
+  .dar-editor { display:grid; align-items:start; gap:14px; padding:14px; border-top:1px solid var(--dar-rule); }
+  .dar-editor-note { grid-column:1/-1; }
+  .dar-strengths, .dar-template { min-width:0; margin:0; padding:0; border:0; }
+  .dar-strengths { border-bottom:1px solid var(--dar-rule); padding-bottom:14px; }
+  .dar-strengths legend { padding:0; margin-bottom:9px; font-size:13px; font-weight:600; }
+  .dar-strength-note { margin-bottom:8px; }
+  .dar-strengths .dar-actions { margin-top:10px; }
+  .dar-checks { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+  .dar-check { display:inline-flex; align-items:center; gap:5px; padding:3px 7px; border:1px solid var(--dar-rule); border-radius:var(--dsw-radius-sm,6px); cursor:pointer; font-size:12px; line-height:20px; }
+  .dar-check:has(input:checked) { background:var(--dar-surface); }
+  .dar-check:has(input:disabled) { opacity:.55; cursor:default; }
+  .dar-check input { width:13px; height:13px; margin:0; accent-color:var(--dsw-alias-state-business-primary); cursor:inherit; }
+  .dar-sources { container:dar-sources / inline-size; min-width:0; }
+  .dar-tabs { display:flex; flex-wrap:wrap; column-gap:12px; border-bottom:1px solid var(--dar-rule); }
+  .dar-tab { min-height:32px; max-width:100%; margin-bottom:-1px; padding:4px 3px; border:0; border-bottom:2px solid transparent; background:none; color:var(--dar-subtle); font:inherit; font-size:12px; cursor:pointer; }
+  .dar-tab[aria-selected=true] { border-bottom-color:var(--dsw-alias-state-business-primary); color:var(--dsw-alias-label-primary); font-weight:600; }
+  .dar-panel { padding-top:10px; }
+  .dar-template { display:grid; gap:10px; }
+  .dar-template .dar-row { padding:0; border:0; }
+  .dar-filters { display:grid; align-items:start; gap:6px; min-width:0; }
+  .dar-template-search { box-sizing:border-box; width:100%; min-width:0; min-height:32px; padding:6px 8px; border:1px solid var(--dar-rule); border-radius:var(--dsw-radius-sm,6px); background:var(--dar-surface); color:inherit; font:inherit; font-size:13px; }
+  .dar-preview { display:grid; gap:4px; padding:8px 10px; border-radius:var(--dsw-radius-sm,6px); background:var(--dar-surface); }
+  .dar-template-footer { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
+  .dar-model-summary:focus-visible, .dar-tab:focus-visible, .dar-template-search:focus-visible, .dar-check input:focus-visible { outline:2px solid var(--dar-focus); outline-offset:1px; }
+  .dar-model-summary:focus-visible { position:relative; outline-offset:-2px; }
+  .dar-status { margin:0; padding:8px 10px; background:var(--dar-surface); color:var(--dsw-alias-state-success-primary); border-radius:var(--dsw-radius-sm,6px); font-size:12px; line-height:18px; }
+  .dar-error { color:var(--dsw-alias-state-error-primary); }
+  .dar-empty { display:grid; gap:4px; padding:14px 16px; border-radius:var(--dsw-radius-lg,8px); background:var(--dar-surface); }
+  @container dar-layout (min-width:560px) {
+    .dar-model-summary { grid-template-columns:minmax(0,1fr) minmax(0,220px) auto; }
+    .dar-model-summary > .dar-levels, .dar-model-summary > .dar-model-state { grid-column:2; grid-row:1; }
+    .dar-model-disclosure { grid-column:3; }
+  }
+  @container dar-layout (min-width:720px) {
+    .dar-editor { grid-template-columns:minmax(180px,0.85fr) minmax(0,1.7fr); }
+    .dar-strengths { align-self:stretch; padding:0 14px 0 0; border-bottom:0; border-right:1px solid var(--dar-rule); }
+  }
+  @container dar-sources (min-width:350px) {
+    .dar-filters { grid-template-columns:minmax(0,1fr) minmax(96px,auto); }
+  }
+  `;
+  function ChoiceMenu({ label, value, options, placeholder, onChange, disabled }) {
+    const [open, setOpen] = React2.useState(false);
+    const trigger = React2.useRef(null);
+    const restoreFocus = React2.useRef(false);
+    React2.useEffect(() => {
+      if (disabled) setOpen(false);
+    }, [disabled]);
+    React2.useEffect(() => {
+      if (!disabled && restoreFocus.current) {
+        restoreFocus.current = false;
+        if (document.activeElement === document.body || document.activeElement === trigger.current) trigger.current?.focus({ preventScroll: true });
+      }
+    }, [disabled, open]);
+    const selected = options.findIndex((option) => option.value === value);
+    const current = options[selected]?.label ?? placeholder ?? value;
+    return h(Menu, {
+      open: open && !disabled,
+      onClose: () => setOpen(false),
+      items: options.map((option, index) => ({ id: String(index), label: option.label })),
+      selectedId: selected < 0 ? void 0 : String(selected),
+      onSelect: (id) => {
+        const option = options[Number(id)];
+        if (option && !disabled) {
+          restoreFocus.current = true;
+          setOpen(false);
+          onChange(option.value);
+        }
+      },
+      // Anchor to the actual control for the CSS-positioned menus in DSH 0.2.2.
+      // The public ref also keeps older portal menus aligned with the trigger.
+      align: "end",
+      portal: true,
+      anchorRef: trigger,
+      minWidthFromAnchor: true,
+      autoFocus: true,
+      anchor: h(Button, {
+        ref: trigger,
+        type: "button",
+        variant: "ghost",
+        className: "dar-selector",
+        disabled,
+        "aria-label": label + "\uFF1A" + current,
+        "aria-haspopup": "menu",
+        "aria-expanded": open && !disabled,
+        onClick: () => setOpen((previous) => !previous)
+      }, h("span", { className: "dar-selector-label" }, current), h(IconChevronDownOutlineRegular, { className: "dar-chevron" }))
+    });
+  }
+  function SettingRow({ title, description, children }) {
+    return h(
+      "div",
+      { className: "dar-row" },
+      h("div", { className: "dar-row-copy" }, h("div", { className: "dar-row-title" }, title), description ? h("p", { className: "dar-description" }, description) : null),
+      children
+    );
+  }
+  function LevelPills({ levels, label }) {
+    return h(
+      "span",
+      { className: "dar-levels", role: "group", "aria-label": label + "\uFF1A" + levels.map((level) => LABELS2[level] || level).join("\u3001") },
+      ...levels.map((level) => h("span", { key: level, className: "dar-level" }, LABELS2[level] || level))
+    );
+  }
+  function TemplatePreview({ preset }) {
+    return h(
+      "div",
+      { className: "dar-preview", role: "status" },
+      h(LevelPills, { levels: levelsFromEfforts2(preset.efforts), label: "\u6A21\u677F\u6863\u4F4D" }),
+      h("p", { className: "dar-meta" }, preset.description)
+    );
+  }
+  function CapabilitySources({ panes }) {
+    const prefix = React2.useId();
+    const [active, setActive] = React2.useState(0);
+    function navigate(event, index) {
+      const end = panes.length - 1;
+      const next = { ArrowLeft: index === 0 ? end : index - 1, ArrowRight: index === end ? 0 : index + 1, Home: 0, End: end }[event.key];
+      if (typeof next !== "number") return;
+      event.preventDefault();
+      setActive(next);
+      event.currentTarget.parentElement.children[next]?.focus();
+    }
+    return h(
+      "div",
+      { className: "dar-sources" },
+      h("div", { className: "dar-tabs", role: "tablist", "aria-label": "\u63A8\u7406\u80FD\u529B\u6765\u6E90" }, ...panes.map(({ label }, index) => h("button", {
+        key: label,
+        type: "button",
+        className: "dar-tab",
+        role: "tab",
+        id: prefix + "-tab-" + index,
+        "aria-controls": prefix + "-panel-" + index,
+        "aria-selected": active === index,
+        tabIndex: active === index ? 0 : -1,
+        onClick: () => setActive(index),
+        onKeyDown: (event) => navigate(event, index)
+      }, label))),
+      ...panes.map(({ label, render }, index) => h("div", {
+        key: label,
+        className: "dar-panel",
+        role: "tabpanel",
+        id: prefix + "-panel-" + index,
+        "aria-labelledby": prefix + "-tab-" + index,
+        hidden: active !== index
+      }, render(active !== index)))
+    );
+  }
+  const searchKey = (value) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  function ModelTemplatePicker({ modelId, protocolKey, entries, active, disabled, onApply }) {
+    const recommended = entries.find(([, preset]) => preset.recommended);
+    const [brand, setBrand] = React2.useState("");
+    const [query, setQuery] = React2.useState("");
+    const [selectedId, setSelectedId] = React2.useState(active || recommended?.[0] || "");
+    React2.useEffect(() => {
+      setBrand("");
+      setQuery("");
+      setSelectedId(active || recommended?.[0] || "");
+    }, [modelId, protocolKey]);
+    const brands = [...new Set(entries.map(([, preset]) => preset.brand))];
+    const keywords = query.trim().split(/\s+/).map(searchKey).filter(Boolean);
+    const visible = entries.filter(([, preset]) => {
+      if (brand && preset.brand !== brand) return false;
+      if (!keywords.length) return true;
+      const fields = [preset.label, preset.modelId, preset.brand, ...preset.aliases].map(searchKey);
+      return keywords.every((keyword) => fields.some((field) => field.includes(keyword)));
+    });
+    const selected = visible.find(([id]) => id === selectedId)?.[1];
+    return h(
+      "fieldset",
+      { className: "dar-template", disabled },
+      h("legend", { className: "dar-visually-hidden" }, "\u4E3B\u6D41\u6A21\u578B\u6A21\u677F"),
+      h(
+        "div",
+        { className: "dar-filters" },
+        h("input", { className: "dar-template-search", type: "search", value: query, disabled, placeholder: "\u641C\u7D22\u540D\u79F0\u3001\u578B\u53F7\u6216\u522B\u540D", "aria-label": modelId + " \u641C\u7D22\u4E3B\u6D41\u6A21\u578B\u6A21\u677F", onChange: (event) => setQuery(event.target.value) }),
+        h(ChoiceMenu, { label: modelId + " \u6A21\u677F\u54C1\u724C", value: brand, options: [{ value: "", label: "\u5168\u90E8\u54C1\u724C" }, ...brands.map((value) => ({ value, label: value }))], disabled, onChange: setBrand })
+      ),
+      h(
+        SettingRow,
+        { title: "\u6A21\u578B\u6A21\u677F", description: visible.length + " \u4E2A\u6A21\u677F" },
+        h(ChoiceMenu, { label: modelId + " \u4E3B\u6D41\u6A21\u578B\u6A21\u677F", value: selected ? selectedId : "", placeholder: "\u9009\u62E9\u6A21\u578B\u6A21\u677F", options: visible.map(([value, preset]) => ({ value, label: preset.label + (preset.recommended ? "\uFF08\u5339\u914D\u5F53\u524D\u6A21\u578B\uFF09" : "") })), disabled: disabled || !visible.length, onChange: setSelectedId })
+      ),
+      !visible.length ? h("p", { className: "dar-meta", role: "status" }, entries.length ? "\u6CA1\u6709\u5339\u914D\u7684\u6A21\u677F\uFF0C\u8BF7\u6E05\u7A7A\u641C\u7D22\u6216\u9009\u62E9\u5176\u4ED6\u54C1\u724C\u3002" : "\u5F53\u524D\u63A5\u53E3\u6CA1\u6709\u53EF\u7528\u7684\u4E3B\u6D41\u6A21\u578B\u6A21\u677F\u3002") : null,
+      selected ? h(TemplatePreview, { preset: selected }) : null,
+      h(
+        "div",
+        { className: "dar-template-footer" },
+        h(Button, { type: "button", variant: "primary", size: "sm", disabled: disabled || !selected, onClick: () => onApply(selectedId, selected) }, "\u5E94\u7528\u6A21\u578B\u6A21\u677F"),
+        active && selectedId === active && selected ? h("span", { className: "dar-meta" }, "\u5F53\u524D\u5DF2\u5E94\u7528") : null
+      )
+    );
+  }
+  function ProtocolTemplatePicker({ modelId, protocolKey, entries, active, recognition, disabled, onApply }) {
+    const [selectedId, setSelectedId] = React2.useState(active);
+    React2.useEffect(() => setSelectedId(active), [modelId, protocolKey, active]);
+    const options = recognition ? [["auto", { ...recognition, label: "\u6309\u6A21\u578B\u81EA\u52A8\u5339\u914D", description: recognition.label }], ...entries] : entries;
+    const selected = options.find(([id]) => id === selectedId)?.[1];
+    return h(
+      "fieldset",
+      { className: "dar-template", disabled },
+      h("legend", { className: "dar-visually-hidden" }, "\u63A5\u53E3\u901A\u7528\u6A21\u677F"),
+      h(
+        SettingRow,
+        { title: "\u80FD\u529B\u6A21\u677F" },
+        h(ChoiceMenu, { label: modelId + " \u80FD\u529B\u6A21\u677F", value: selectedId, placeholder: "\u9009\u62E9\u6A21\u677F", options: options.map(([value, preset]) => ({ value, label: preset.label })), disabled, onChange: setSelectedId })
+      ),
+      selected ? h(TemplatePreview, { preset: selected }) : h("p", { className: "dar-meta" }, "\u6309\u670D\u52A1\u5546\u5B9E\u9645\u652F\u6301\u7684\u534F\u8BAE\u548C\u6863\u4F4D\u9009\u62E9\u3002"),
+      h("div", { className: "dar-actions" }, h(Button, { type: "button", variant: "primary", size: "sm", disabled: disabled || !selected, onClick: () => onApply(selectedId, selected) }, "\u5E94\u7528\u80FD\u529B\u6A21\u677F"))
+    );
+  }
+  function StrengthPicker({ modelId, selection, disabled, recommended, note, onSave, onRestore }) {
+    const signature = JSON.stringify(selection.selected);
+    const [selected, setSelected] = React2.useState(selection.selected);
+    React2.useEffect(() => {
+      setSelected(JSON.parse(signature));
+    }, [signature]);
+    const dirty = Boolean(selection.automatic) || JSON.stringify(selected) !== signature;
+    return h(
+      "fieldset",
+      { className: "dar-strengths", disabled },
+      h("legend", null, "\u81EA\u9009\u53EF\u7528\u5F3A\u5EA6"),
+      note ? h("p", { className: "dar-meta dar-strength-note" }, note) : null,
+      selection.available.length ? h("div", { className: "dar-checks", role: "group", "aria-label": modelId + " \u53EF\u7528\u5F3A\u5EA6\u591A\u9009" }, ...selection.available.map((level) => h(
+        "label",
+        { className: "dar-check", key: level },
+        h("input", {
+          type: "checkbox",
+          checked: selected.includes(level),
+          disabled,
+          "aria-label": modelId + " " + LABELS2[level],
+          onChange: (event) => {
+            const checked = event.target.checked;
+            setSelected((previous) => LEVELS2.filter((value) => value === level ? checked : previous.includes(value)));
+          }
+        }),
+        LABELS2[level]
+      ))) : null,
+      h("p", { className: "dar-meta" }, !selection.available.length ? "\u5E94\u7528\u6A21\u677F\u6216\u540C\u6B65\u4E0A\u6E38\u540E\u53EF\u9009\u6863\u4F4D\u3002" : !selected.length ? "\u8BF7\u81F3\u5C11\u52FE\u9009\u4E00\u4E2A\u6863\u4F4D\u3002" : selection.automatic ? "\u5F53\u524D\u662F\u6A21\u578B\u63A8\u8350\u6863\u4F4D\uFF0C\u4FDD\u5B58\u540E\u751F\u6548\u3002" : "\u52FE\u9009\u8981\u5728\u5BF9\u8BDD\u4E2D\u663E\u793A\u7684\u6863\u4F4D\u3002"),
+      h(
+        "div",
+        { className: "dar-actions" },
+        selection.available.length ? h(Button, { type: "button", variant: "primary", size: "sm", disabled: disabled || !selected.length || !dirty, onClick: () => onSave(selected) }, "\u4FDD\u5B58\u6240\u9009\u5F3A\u5EA6") : null,
+        selection.available.length ? h(Button, { type: "button", variant: "outline", size: "sm", disabled: disabled || selected.length === selection.available.length, onClick: () => setSelected([...selection.available]) }, "\u5168\u9009") : null,
+        recommended ? h(Button, { type: "button", variant: "ghost", size: "sm", disabled, onClick: async () => {
+          if (await onRestore()) setSelected([...recommended]);
+        } }, "\u6062\u590D\u6A21\u578B\u63A8\u8350") : null
+      )
+    );
+  }
+  function UpstreamPicker({ modelId, current, disabled, read, onApply }) {
+    const [pending, setPending] = React2.useState(false);
+    const [result, setResult] = React2.useState(null);
+    const [selected, setSelected] = React2.useState([]);
+    const [mode, setMode] = React2.useState("keep");
+    const active = React2.useRef(true);
+    React2.useEffect(() => {
+      active.current = true;
+      return () => {
+        active.current = false;
+      };
+    }, []);
+    const available = result?.status === "ready" ? levelsFromEfforts2(result.efforts) : [];
+    const retained = available.filter((level) => current.includes(level));
+    async function load() {
+      if (pending || disabled || !read) return;
+      setPending(true);
+      setResult(null);
+      setSelected([]);
+      try {
+        const value = await read();
+        if (!active.current) return;
+        setResult(value);
+        const offered = value.status === "ready" ? levelsFromEfforts2(value.efforts) : [];
+        const kept = offered.filter((level) => current.includes(level));
+        setMode(kept.length ? "keep" : "all");
+        setSelected(kept.length ? kept : offered);
+      } catch {
+        if (active.current) setResult({ status: "unavailable", message: "\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5 DSH \u8FDE\u63A5\u5E76\u786E\u8BA4\u63D2\u4EF6\u5DF2\u66F4\u65B0\uFF1B\u5F53\u524D\u914D\u7F6E\u5DF2\u4FDD\u7559\u3002" });
+      } finally {
+        if (active.current) setPending(false);
+      }
+    }
+    return h(
+      "fieldset",
+      { className: "dar-template", disabled: disabled || pending },
+      h("legend", { className: "dar-visually-hidden" }, "\u540C\u6B65\u4E0A\u6E38\u53EF\u7528\u63A8\u7406\u6863\u4F4D"),
+      h("p", { className: "dar-meta" }, "\u67E5\u770B\u63A5\u5165\u670D\u52A1\u516C\u5E03\u7684\u6863\u4F4D\uFF0C\u52FE\u9009\u540E\u540C\u6B65\u3002"),
+      h("div", { className: "dar-actions" }, h(Button, { type: "button", variant: "outline", size: "sm", disabled: disabled || pending || !read, onClick: load }, pending ? "\u6B63\u5728\u8BFB\u53D6\u4E0A\u6E38\u2026" : result ? "\u91CD\u65B0\u8BFB\u53D6\u4E0A\u6E38\u6863\u4F4D" : "\u8BFB\u53D6\u4E0A\u6E38\u6863\u4F4D")),
+      result?.status === "unavailable" ? h("p", { className: "dar-meta", role: "status" }, result.message) : null,
+      available.length ? h(
+        React2.Fragment,
+        null,
+        h("p", { className: "dar-description", role: "status" }, result.efforts === false ? "\u4E0A\u6E38\u660E\u786E\u58F0\u660E\u6B64\u6A21\u578B\u4E0D\u63D0\u4F9B\u63A8\u7406\uFF0C\u53EA\u53EF\u9009\u62E9\u5173\u95ED\u3002" : "\u4E0A\u6E38\u53EF\u7528\u6863\u4F4D\uFF1A" + available.map((level) => LABELS2[level]).join("\u3001")),
+        h(SettingRow, { title: "\u540C\u6B65\u65B9\u5F0F" }, h(ChoiceMenu, { label: modelId + " \u4E0A\u6E38\u6863\u4F4D\u540C\u6B65\u65B9\u5F0F", value: mode, options: [{ value: "keep", label: "\u4FDD\u7559\u5F53\u524D\u52FE\u9009" }, { value: "all", label: "\u91C7\u7528\u5168\u90E8\u4E0A\u6E38\u6863\u4F4D" }, { value: "custom", label: "\u81EA\u9009\u4E0A\u6E38\u6863\u4F4D" }], disabled: disabled || pending, onChange: (value) => {
+          setMode(value);
+          if (value !== "custom") setSelected(value === "all" ? [...available] : retained);
+        } })),
+        h("div", { className: "dar-checks", role: "group", "aria-label": modelId + " \u4E0A\u6E38\u53EF\u7528\u6863\u4F4D" }, ...available.map((level) => h(
+          "label",
+          { className: "dar-check", key: level },
+          h("input", { type: "checkbox", checked: selected.includes(level), disabled: disabled || pending, "aria-label": modelId + " \u4E0A\u6E38 " + LABELS2[level], onChange: (event) => {
+            const checked = event.target.checked;
+            setMode("custom");
+            setSelected((previous) => available.filter((value) => value === level ? checked : previous.includes(value)));
+          } }),
+          LABELS2[level]
+        ))),
+        h("p", { className: "dar-meta" }, selected.length ? "\u70B9\u51FB\u540C\u6B65\u540E\u66FF\u6362\u5F53\u524D\u6A21\u578B\u7684\u53EF\u7528\u6863\u4F4D\uFF1B\u5176\u4ED6\u6A21\u578B\u548C\u8FDE\u63A5\u8BBE\u7F6E\u4F1A\u4FDD\u7559\u3002" : "\u5F53\u524D\u6CA1\u6709\u52FE\u9009\u53EF\u7528\u6863\u4F4D\uFF0C\u8BF7\u81F3\u5C11\u9009\u62E9\u4E00\u4E2A\u3002"),
+        h("div", { className: "dar-actions" }, h(Button, { type: "button", variant: "primary", size: "sm", disabled: disabled || pending || !selected.length, onClick: () => onApply(result, selected) }, "\u540C\u6B65\u6240\u9009\u6863\u4F4D"))
+      ) : null
+    );
+  }
+  function Page({ mirror, write, reload, readUpstream }) {
+    const store = React2.useMemo(() => ({ subscribe: (listener) => mirror.subscribe(listener), getSnapshot: () => mirror.getSnapshot() }), [mirror]);
+    const snapshot = React2.useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+    const [pending, setPending] = React2.useState(false);
+    const saving = React2.useRef(false);
+    const [notice, setNotice] = React2.useState("");
+    const [error, setError] = React2.useState("");
+    React2.useEffect(() => {
+      let active = true;
+      Promise.resolve().then(() => mirror.ensure()).catch((failure2) => {
+        if (active) setError(failure2?.message || "\u914D\u7F6E\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u70B9\u51FB\u5237\u65B0\u91CD\u8BD5\u3002");
+      });
+      return () => {
+        active = false;
+      };
+    }, [mirror]);
+    const namespaces = snapshot.view?.namespaces ?? [];
+    const own = namespaces.find((row) => row.ns === "auto-reasoning") ?? namespaces.find((row) => {
+      const schema = JSON.stringify(row.schema ?? {});
+      return schema.includes('"defaultEffort"') && schema.includes('"followProvider"');
+    });
+    const enabled = own?.value?.enabled ?? true;
+    const adapters = namespaces.filter((row) => row.value?.providers && JSON.stringify(row.schema ?? {}).includes('"reasoningEfforts"'));
+    const editable = snapshot.view?.writable === true && !pending;
+    const levelOptions = (levels) => levels.map((level) => ({ value: level, label: LABELS2[level] || level }));
+    const providerOption = { value: "", label: "\u8DDF\u968F\u670D\u52A1\u5546\u9ED8\u8BA4" };
+    async function saveMany(edits, success = "\u5DF2\u4FDD\u5B58") {
+      if (saving.current) return false;
+      saving.current = true;
+      setPending(true);
+      setError("");
+      setNotice("");
+      try {
+        for (const { row, ops } of edits) {
+          await write(row.ns, ops, row.revision);
+        }
+        setNotice(success);
+        return true;
+      } catch (failure2) {
+        setError(failure2?.message || "\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002");
+        return false;
+      } finally {
+        saving.current = false;
+        setPending(false);
+      }
+    }
+    function save(row, ops) {
+      return saveMany([{ row, ops }]);
+    }
+    function configureAutomatically() {
+      const edits = adapters.flatMap((row) => {
+        const ops = Object.entries(row.value.providers).flatMap(([route, profile]) => {
+          const follow = own?.value?.followProvider?.includes(JSON.stringify([row.ns, route]));
+          return automaticOps2(route, profile, follow ? "provider" : own?.value?.defaultEffort ?? "medium");
+        });
+        return ops.length ? [{ row, ops }] : [];
+      });
+      if (edits.length) void saveMany(edits, "\u5DF2\u6309\u6A21\u578B\u81EA\u52A8\u914D\u7F6E\uFF1B\u5DF2\u6709\u80FD\u529B\u914D\u7F6E\u5DF2\u4FDD\u7559\u3002");
+      else {
+        setError("");
+        setNotice("\u5DF2\u8BC6\u522B\u7684\u6A21\u578B\u5DF2\u6709\u914D\u7F6E\uFF1B\u672A\u5339\u914D\u7684\u6A21\u578B\u53EF\u624B\u52A8\u9009\u62E9\u80FD\u529B\u6A21\u677F\u3002");
+      }
+    }
+    function providerCard(row, route, profile) {
+      if (!profile || typeof profile !== "object") return null;
+      const models = Array.isArray(profile.models) ? profile.models : [];
+      const common = commonLevels2([], route, profile);
+      const current = profile.reasoning ?? "";
+      const routeName = profile.displayName || route;
+      const protocol = profile.api;
+      const protocolKey = JSON.stringify([protocol, profile.baseURL]);
+      const templates = compatiblePresets2(protocol);
+      const preferenceKey = JSON.stringify([row.ns, route]);
+      const followsProvider = own?.value?.followProvider?.includes(preferenceKey);
+      const preferred = followsProvider ? "provider" : own?.value?.defaultEffort ?? "medium";
+      return h(
+        "section",
+        { className: "dar-card", key: row.ns + ":" + route },
+        h(
+          "div",
+          { className: "dar-provider-head" },
+          h(
+            "div",
+            { className: "dar-provider-identity" },
+            h("h4", { className: "dar-provider-name" }, routeName),
+            routeName !== route ? h("span", { className: "dar-meta dar-provider-id" }, route) : null
+          ),
+          models.length ? h(
+            "div",
+            { className: "dar-provider-default" },
+            h("span", { className: "dar-meta" }, "\u9ED8\u8BA4\u5F3A\u5EA6"),
+            h(ChoiceMenu, {
+              label: routeName + " \u9ED8\u8BA4\u5F3A\u5EA6",
+              value: current,
+              placeholder: current ? "\u5F53\u524D\u6863\u4F4D\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9" : void 0,
+              options: [providerOption, ...levelOptions(common)],
+              disabled: !editable,
+              onChange: (value) => {
+                const ops = [value ? { op: "set", path: ["providers", route, "reasoning"], value } : { op: "unset", path: ["providers", route, "reasoning"] }];
+                if (own) {
+                  const previous = own.value.followProvider ?? [];
+                  const keys = value ? previous.filter((item) => item !== preferenceKey) : [.../* @__PURE__ */ new Set([...previous, preferenceKey])];
+                  const preference = { row: own, ops: [{ op: "set", path: ["followProvider"], value: keys }] };
+                  void saveMany(!value ? [preference, { row, ops }] : [{ row, ops }, preference]);
+                } else void save(row, ops);
+              }
+            })
+          ) : null
+        ),
+        !models.length ? h("p", { className: "dar-meta dar-provider-note" }, "\u4F7F\u7528\u5185\u7F6E\u6A21\u578B\u76EE\u5F55\uFF0C\u53EF\u5728\u5BF9\u8BDD\u4E2D\u9009\u62E9\u63A8\u7406\u5F3A\u5EA6\u3002") : null,
+        models.length > 0 && common.length === 0 ? h("p", { className: "dar-meta dar-provider-note" }, "\u5F53\u524D\u6CA1\u6709\u5171\u540C\u6863\u4F4D\uFF0C\u53EF\u5728\u5BF9\u8BDD\u4E2D\u4E3A\u5404\u6A21\u578B\u5206\u522B\u9009\u62E9\u3002") : null,
+        models.length ? h("div", { className: "dar-models" }, ...models.map((entry, index) => {
+          const model = typeof entry === "string" ? { id: entry } : entry;
+          if (!model || typeof model !== "object") return null;
+          const offered = levelsFromEfforts2(model.reasoningEfforts);
+          const name = model.name || model.id;
+          const named = modelPresets2(profile, model);
+          const selectedPreset = identifyPreset2(profile, model);
+          const recognition = automaticModel2([], route, profile, { id: model.id });
+          const note = model.reasoningEfforts === false ? "\u5DF2\u5173\u95ED\u63A8\u7406\uFF0C\u81EA\u52A8\u914D\u7F6E\u4F1A\u4FDD\u7559" : !offered.length ? recognition?.label ?? "\u672A\u5339\u914D\u6A21\u578B\u89C4\u5219" : "";
+          return h(
+            "details",
+            { className: "dar-model", key: model.id + ":" + index },
+            h(
+              "summary",
+              { className: "dar-model-summary" },
+              h(
+                "span",
+                null,
+                h("span", { className: "dar-model-name" }, name),
+                name !== model.id ? h("span", { className: "dar-meta dar-model-id" }, model.id) : null
+              ),
+              offered.length ? h(LevelPills, { levels: offered, label: "\u53EF\u7528\u5F3A\u5EA6" }) : h("span", { className: "dar-meta dar-model-state" }, recognition ? "\u5F85\u81EA\u52A8\u914D\u7F6E\u63A8\u7406\u80FD\u529B" : "\u5C1A\u672A\u8BC6\u522B\u63A8\u7406\u80FD\u529B"),
+              h("span", { className: "dar-model-disclosure" }, "\u8C03\u6574\u6A21\u578B\u80FD\u529B", h(IconChevronDownOutlineRegular, { "aria-hidden": true }))
+            ),
+            h(
+              "div",
+              { className: "dar-editor" },
+              h(StrengthPicker, {
+                modelId: model.id,
+                selection: strengthSelection2(profile, model),
+                disabled: !editable,
+                note,
+                recommended: recognition ? levelsFromEfforts2(recognition.efforts) : void 0,
+                onSave: (selected) => {
+                  try {
+                    const ops = strengthOps2(route, profile, index, selected, preferred);
+                    void saveMany([{ row, ops }], "\u5DF2\u4FDD\u5B58\u6240\u9009\u5F3A\u5EA6\uFF1B\u81EA\u52A8\u914D\u7F6E\u4F1A\u4FDD\u7559\u4F60\u7684\u9009\u62E9\u3002");
+                  } catch (failure2) {
+                    setError(failure2?.message || "\u5F3A\u5EA6\u65E0\u6CD5\u4FDD\u5B58\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002");
+                  }
+                },
+                onRestore: () => {
+                  try {
+                    return saveMany([{ row, ops: automaticPresetOps2(route, profile, index, preferred) }], "\u5DF2\u6062\u590D\u6A21\u578B\u63A8\u8350\u5F3A\u5EA6\u3002");
+                  } catch (failure2) {
+                    setError(failure2?.message || "\u63A8\u8350\u5F3A\u5EA6\u65E0\u6CD5\u6062\u590D\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002");
+                    return false;
+                  }
+                }
+              }),
+              h(CapabilitySources, { panes: [
+                { label: "\u4E3B\u6D41\u6A21\u578B\u6A21\u677F", render: (inactive) => h(ModelTemplatePicker, {
+                  modelId: model.id,
+                  protocolKey,
+                  entries: named,
+                  active: identifyModelPreset2(profile, model),
+                  disabled: !editable || inactive,
+                  onApply: (id, preset) => {
+                    try {
+                      const ops = presetOps2(route, profile, index, id, preferred);
+                      void saveMany([{ row, ops }], "\u5DF2\u5E94\u7528 " + preset.label + " \u6A21\u677F\uFF1B\u53EF\u7EE7\u7EED\u52FE\u9009\u9700\u8981\u7684\u5F3A\u5EA6\u3002");
+                    } catch (failure2) {
+                      setError(failure2?.message || "\u6A21\u578B\u6A21\u677F\u65E0\u6CD5\u5E94\u7528\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002");
+                    }
+                  }
+                }) },
+                { label: "\u63A5\u53E3\u901A\u7528\u6A21\u677F", render: (inactive) => h(ProtocolTemplatePicker, {
+                  modelId: model.id,
+                  protocolKey,
+                  entries: templates,
+                  active: selectedPreset,
+                  recognition,
+                  disabled: !editable || inactive,
+                  onApply: (id, preset) => {
+                    try {
+                      const ops = id === "auto" ? automaticPresetOps2(route, profile, index, preferred) : presetOps2(route, profile, index, id, preferred);
+                      void saveMany([{ row, ops }], "\u5DF2\u5E94\u7528 " + preset.label + "\uFF1B\u53EF\u7EE7\u7EED\u52FE\u9009\u9700\u8981\u7684\u5F3A\u5EA6\u3002");
+                    } catch (failure2) {
+                      setError(failure2?.message || "\u6A21\u677F\u65E0\u6CD5\u5E94\u7528\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002");
+                    }
+                  }
+                }) },
+                { label: "\u540C\u6B65\u4E0A\u6E38", render: (inactive) => h(UpstreamPicker, {
+                  key: JSON.stringify([row.ns, route, model.id, row.revision]),
+                  modelId: model.id,
+                  current: offered,
+                  disabled: !editable || inactive,
+                  read: readUpstream ? () => readUpstream(row.ns, route, model.id, row.revision) : void 0,
+                  onApply: (advertised, selected) => {
+                    try {
+                      const ops = upstreamOps2(route, profile, index, advertised, selected, preferred);
+                      void saveMany([{ row, ops }], "\u5DF2\u540C\u6B65\u4E0A\u6E38\u6240\u9009\u6863\u4F4D\uFF1B\u81EA\u52A8\u914D\u7F6E\u4F1A\u4FDD\u7559\u4F60\u7684\u9009\u62E9\u3002");
+                    } catch (failure2) {
+                      setError(failure2?.message || "\u4E0A\u6E38\u6863\u4F4D\u65E0\u6CD5\u4FDD\u5B58\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u540E\u91CD\u8BD5\u3002");
+                    }
+                  }
+                }) }
+              ] }),
+              !protocol ? h("p", { className: "dar-meta dar-editor-note" }, "\u5E94\u7528\u6A21\u677F\u65F6\u4F1A\u4E00\u5E76\u8BBE\u7F6E\u4F9B\u5E94\u5546\u7684\u63A5\u53E3\u534F\u8BAE\u3002") : null
+            )
+          );
+        })) : null
+      );
+    }
+    const failure = error || snapshot.error;
+    const loading = snapshot.status === "loading" || snapshot.status === "idle";
+    return h(
+      "div",
+      { className: "dar" },
+      h(
+        "div",
+        null,
+        h("h2", { className: "dar-title" }, "\u63A8\u7406\u5F3A\u5EA6"),
+        h("p", { className: "dar-intro" }, "\u8BBE\u7F6E\u9ED8\u8BA4\u5F3A\u5EA6\uFF0C\u4EE5\u53CA\u6BCF\u4E2A\u6A21\u578B\u5728\u5BF9\u8BDD\u4E2D\u53EF\u9009\u7684\u6863\u4F4D\u3002")
+      ),
+      own ? h(
+        "div",
+        { className: "dar-settings" },
+        h(
+          SettingRow,
+          { title: "\u81EA\u52A8\u914D\u7F6E\u63A8\u7406\u80FD\u529B", description: "\u63A5\u5165\u6A21\u578B\u6216\u4FEE\u6539\u8FDE\u63A5\u540E\uFF0C\u6309\u6A21\u578B\u76EE\u5F55\u3001\u7CFB\u5217\u548C\u63A5\u53E3\u534F\u8BAE\u8865\u9F50\u80FD\u529B\uFF1B\u4FDD\u7559\u5DF2\u6709\u914D\u7F6E\u3002" },
+          h(Switch, { checked: enabled, disabled: !editable, label: "\u81EA\u52A8\u914D\u7F6E\u63A8\u7406\u80FD\u529B", onChange: (checked) => {
+            void save(own, [{ op: "set", path: ["enabled"], value: checked }]);
+          } })
+        ),
+        h(
+          SettingRow,
+          { title: "\u65B0\u63A5\u5165\u6A21\u578B\u7684\u9ED8\u8BA4\u5F3A\u5EA6", description: "\u6240\u9009\u6863\u4F4D\u4E0D\u53EF\u7528\u65F6\uFF0C\u4F7F\u7528\u6700\u63A5\u8FD1\u7684\u53EF\u7528\u6863\u4F4D\u3002" },
+          h(ChoiceMenu, {
+            label: "\u65B0\u63A5\u5165\u6A21\u578B\u7684\u9ED8\u8BA4\u5F3A\u5EA6",
+            value: own.value.defaultEffort ?? "medium",
+            options: [{ value: "provider", label: "\u8DDF\u968F\u670D\u52A1\u5546\u9ED8\u8BA4" }, ...levelOptions(LEVELS2)],
+            disabled: !editable,
+            onChange: (value) => {
+              void save(own, [{ op: "set", path: ["defaultEffort"], value }]);
+            }
+          })
+        )
+      ) : null,
+      h(
+        "section",
+        { className: "dar-section" },
+        h(
+          "div",
+          { className: "dar-section-head" },
+          h("h3", { className: "dar-section-title" }, "\u5DF2\u8FDE\u63A5\u7684\u6A21\u578B"),
+          h(
+            "div",
+            { className: "dar-actions" },
+            h(Button, { type: "button", variant: "outline", size: "sm", disabled: !editable || !adapters.length, onClick: configureAutomatically }, "\u6309\u6A21\u578B\u81EA\u52A8\u914D\u7F6E"),
+            h(Button, { type: "button", variant: "ghost", size: "sm", disabled: pending, onClick: async () => {
+              setError("");
+              try {
+                await reload();
+                setNotice("\u5DF2\u5237\u65B0");
+              } catch {
+                setError("\u5237\u65B0\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u4E0E\u672C\u673A DSH \u7684\u8FDE\u63A5\u3002");
+              }
+            } }, "\u5237\u65B0")
+          )
+        ),
+        failure || notice || loading ? h("p", { className: failure ? "dar-status dar-error" : loading ? "dar-meta" : "dar-status", role: failure ? "alert" : "status", "aria-live": "polite" }, failure || notice || "\u6B63\u5728\u8BFB\u53D6\u914D\u7F6E\u2026") : null,
+        h("div", { className: "dar-providers" }, ...adapters.flatMap((row) => Object.entries(row.value.providers).map(([route, profile]) => providerCard(row, route, profile)))),
+        snapshot.status === "ready" && adapters.every((row) => !Object.keys(row.value.providers).length) ? h("div", { className: "dar-empty" }, h("div", { className: "dar-row-title" }, "\u5148\u8FDE\u63A5\u4E00\u4E2A\u6A21\u578B"), h("p", { className: "dar-meta" }, "\u5728\u201C\u6A21\u578B\u201D\u8BBE\u7F6E\u4E2D\u8FDE\u63A5\u63A5\u53E3\u5E76\u4FDD\u5B58\u6A21\u578B\u540E\uFF0C\u8FD9\u91CC\u4F1A\u663E\u793A\u53EF\u8C03\u6574\u7684\u63A8\u7406\u9009\u9879\u3002")) : null
+      )
+    );
+  }
+  return {
+    name: "auto-reasoning-settings",
+    inject: ["slots", "configForms", "remote", "remote.settings"],
+    apply(ctx) {
+      const mirror = ctx.configForms.describe();
+      const upstreamReady = Promise.resolve().then(() => typeof ctx.remote.$mount === "function" ? ctx.remote.$mount(upstreamRemoteContribution2()).then(() => true) : false).catch(() => false);
+      const readUpstream = async (ns, route, modelId, revision) => {
+        if (!await upstreamReady) return { status: "unavailable", message: "\u5F53\u524D DSH \u5BA2\u6237\u7AEF\u6682\u4E0D\u652F\u6301\u4E0A\u6E38\u540C\u6B65\u63A5\u53E3\uFF0C\u8BF7\u66F4\u65B0 DSH \u540E\u91CD\u8BD5\uFF1B\u5F53\u524D\u914D\u7F6E\u5DF2\u4FDD\u7559\u3002" };
+        const response = await ctx.remote.autoReasoningUpstream.read(ns, route, modelId, revision);
+        if (!response.ok) return { status: "unavailable", message: "\u8BFB\u53D6\u4E0A\u6E38\u6863\u4F4D\u5931\u8D25\uFF0C\u8BF7\u5237\u65B0\u8BBE\u7F6E\u6216\u91CD\u542F DSH \u540E\u91CD\u8BD5\uFF1B\u5F53\u524D\u914D\u7F6E\u5DF2\u4FDD\u7559\u3002" };
+        return response.value;
+      };
+      const write = async (ns, ops, revision) => {
+        const response = await ctx.remote.settings.mutate(ns, ops, revision);
+        if (!response.ok) {
+          if (response.error?.code === "settings/conflict") {
+            try {
+              await reload();
+            } catch {
+            }
+            throw new Error("\u914D\u7F6E\u521A\u521A\u53D1\u751F\u53D8\u5316\uFF0C\u5DF2\u5C1D\u8BD5\u5237\u65B0\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002");
+          }
+          throw new Error(response.error?.message || "\u4FDD\u5B58\u5931\u8D25");
+        }
+        mirror.acceptView(response.value);
+      };
+      const reload = async () => {
+        const response = await ctx.remote.settings.describe();
+        if (!response.ok) throw new Error("\u8BFB\u53D6\u5931\u8D25");
+        for (const row of response.value.namespaces) mirror.acceptView(row);
+      };
+      ctx.effect(() => {
+        const style = document.createElement("style");
+        style.dataset.plugin = "dsh-auto-reasoning";
+        style.textContent = css;
+        document.head.append(style);
+        return () => style.remove();
+      });
+      ctx.slots.inject("settings.section", () => ctx.slots.register({ name: "settings.section", id: "reasoning", order: 15, label: () => "\u63A8\u7406\u5F3A\u5EA6", inject: () => ({ mirror, write, reload, readUpstream }) }, Page));
+    },
+    Page
+  };
+}
+
+// src/auto-reasoning/policy.js
+var policy_exports = {};
+__export(policy_exports, {
+  LABELS: () => LABELS,
+  LEVELS: () => LEVELS,
+  PRESETS: () => PRESETS,
+  REASONING_COMPAT_KEYS: () => REASONING_COMPAT_KEYS,
+  assembleProviders: () => assembleProviders,
+  automaticModel: () => automaticModel,
+  automaticOps: () => automaticOps,
+  automaticPresetOps: () => automaticPresetOps,
+  canonicalProvider: () => canonicalProvider,
+  capabilities: () => capabilities,
+  catalogEfforts: () => catalogEfforts,
+  chooseDefault: () => chooseDefault,
+  commonLevels: () => commonLevels,
+  compatiblePresets: () => compatiblePresets,
+  findCatalogModel: () => findCatalogModel,
+  identifyModelPreset: () => identifyModelPreset,
+  identifyPreset: () => identifyPreset,
+  levelsFromEfforts: () => levelsFromEfforts,
+  mergeConfig: () => mergeConfig,
+  modelPresets: () => modelPresets,
+  presetOps: () => presetOps,
+  reasoningCompat: () => reasoningCompat,
+  strengthOps: () => strengthOps,
+  strengthSelection: () => strengthSelection,
+  upstreamOps: () => upstreamOps,
+  upstreamRemoteContribution: () => upstreamRemoteContribution
+});
+
+// src/auto-reasoning/model-rules.js
+var THREE = { low: "low", medium: "medium", high: "high" };
+var FOUR = { ...THREE, xhigh: "xhigh" };
+var FIVE = { ...FOUR, max: "max" };
+var TOGGLE = { off: null, high: "high" };
+var RESPONSES = ["openai-responses", "azure-openai-responses", "openai-codex-responses"];
+var CHAT = "openai-completions";
+var ANTHROPIC = "anthropic-messages";
+var chat = (thinkingFormat, extra = {}) => ({ thinkingFormat, supportsReasoningEffort: false, ...extra });
+var DEEPSEEK_LEVELS = { low: "low", high: "high", max: "max" };
+var DEEPSEEK_CHAT = chat("deepseek", { supportsReasoningEffort: true, requiresReasoningContentOnAssistantMessages: true });
+var deepseekV4 = (api, efforts = DEEPSEEK_LEVELS) => api === "openai-responses" ? { label: "DeepSeek V4 / V4.1", api, efforts: { off: "none", ...efforts }, family: "deepseek" } : { label: "DeepSeek V4 / V4.1", api: CHAT, efforts: { off: null, ...efforts }, compat: DEEPSEEK_CHAT, family: "deepseek" };
+var boundary = "(?:$|-(?:\\d{8}|\\d{4}-\\d{2}-\\d{2}|\\d{4})(?:$|[-:@])|[-:@](?!\\d))";
+var version = (id, pattern) => new RegExp("^(?:" + pattern + ")" + boundary).test(id);
+var openaiSpecialized = /(?:^|-)(?:pro|chat|image|audio|realtime|search|transcribe|tts|embedding|codex|mini|nano|preview|cyber)(?:-|$)/;
+var MODEL_TEMPLATES = [
+  ["gpt-6.2-astra", "GPT-6.2 Astra", "OpenAI", "\u4F4E\u3001\u4E2D\u3001\u9AD8\u3001\u6781\u9AD8\u3001\u6700\u9AD8\u3002\u5DE5\u5177\u8C03\u7528\u4F7F\u7528 Responses \u63A5\u53E3\u3002"],
+  ["gpt-6.2-sol", "GPT-6.2 Sol", "OpenAI", "\u4F4E\u3001\u4E2D\u3001\u9AD8\u3001\u6781\u9AD8\u3001\u6700\u9AD8\u3002\u5DE5\u5177\u8C03\u7528\u4F7F\u7528 Responses \u63A5\u53E3\u3002"],
+  ["gpt-6-astra", "GPT-6 Astra", "OpenAI", "\u4E0D\u652F\u6301\u5173\u95ED\u6216\u6781\u4F4E\u3002\u5DE5\u5177\u8C03\u7528\u8BF7\u4F7F\u7528 Responses \u63A5\u53E3\u3002"],
+  ["gpt-6.1-sol", "GPT-6.1 Sol", "OpenAI", "\u4E0D\u652F\u6301\u5173\u95ED\u6216\u6781\u4F4E\u3002\u5DE5\u5177\u8C03\u7528\u8BF7\u4F7F\u7528 Responses \u63A5\u53E3\u3002"],
+  ["gpt-6.1-terra", "GPT-6.1 Terra", "OpenAI", "\u652F\u6301\u5173\u95ED\u53CA\u4E94\u6863\u63A8\u7406\u3002\u5DE5\u5177\u8C03\u7528\u8BF7\u4F7F\u7528 Responses \u63A5\u53E3\u3002"],
+  ["gpt-6-sol", "GPT-6 Sol", "OpenAI", "\u652F\u6301\u5173\u95ED\u53CA\u4E94\u6863\u63A8\u7406\u3002\u5DE5\u5177\u8C03\u7528\u8BF7\u4F7F\u7528 Responses \u63A5\u53E3\u3002"],
+  ["gpt-6-luna", "GPT-6 Luna", "OpenAI", "\u652F\u6301\u5173\u95ED\u53CA\u4E94\u6863\u63A8\u7406\uFF1B\u9700\u8981\u5DE5\u5177\u8C03\u7528\u65F6\u5EFA\u8BAE\u4F7F\u7528 Responses\u3002"],
+  ["gpt-5.6-sol", "GPT-5.6 Sol", "OpenAI", "\u652F\u6301\u5173\u95ED\u53CA\u4E94\u6863\u63A8\u7406\u3002", ["gpt-5.6"]],
+  ["gpt-5.6-terra", "GPT-5.6 Terra", "OpenAI"],
+  ["gpt-5.6-luna", "GPT-5.6 Luna", "OpenAI", "\u652F\u6301\u5173\u95ED\u53CA\u4E94\u6863\u63A8\u7406\u3002"],
+  ["gpt-5.5-pro", "GPT-5.5 Pro", "OpenAI", "\u5B98\u65B9 Responses \u63A5\u53E3\u652F\u6301\u4E2D\u3001\u9AD8\u3001\u6781\u9AD8\u3002"],
+  ["gpt-5.5", "GPT-5.5", "OpenAI"],
+  ["gpt-5.4-pro", "GPT-5.4 Pro", "OpenAI", "\u5B98\u65B9 Responses \u63A5\u53E3\u652F\u6301\u4E2D\u3001\u9AD8\u3001\u6781\u9AD8\u3002"],
+  ["gpt-5.4", "GPT-5.4", "OpenAI"],
+  ["gpt-5.4-mini", "GPT-5.4 Mini", "OpenAI", "\u652F\u6301\u5173\u95ED\u3001\u4F4E\u3001\u4E2D\u3001\u9AD8\u3001\u6781\u9AD8\u3002"],
+  ["grok-4.7", "Grok 4.7", "xAI", "\u4F4E\u3001\u4E2D\u3001\u9AD8\u3001\u6781\u9AD8\uFF1B\u4E0D\u652F\u6301\u5173\u95ED\u6216\u6700\u9AD8\u3002", ["grok-4.6"]],
+  ["grok-4.5", "Grok 4.5", "xAI", "\u4EC5\u4F4E\u3001\u4E2D\u3001\u9AD8\u4E09\u6863\u3002"],
+  ["grok-4.3", "Grok 4.3", "xAI", "\u652F\u6301\u5173\u95ED\u53CA\u4F4E\u3001\u4E2D\u3001\u9AD8\u3002"],
+  ["claude-opus-5", "Claude Opus 5 / Sonnet 5", "Claude", "\u4E94\u6863\u81EA\u9002\u5E94\u601D\u8003\u3002Anthropic Messages \u63A5\u53E3\u53EF\u5173\u95ED\u601D\u8003\u3002", ["claude-sonnet-5"]],
+  ["claude-opus-5-5", "Claude Opus 5.5", "Claude", "\u59CB\u7EC8\u81EA\u9002\u5E94\u601D\u8003\uFF0C\u4E0D\u63D0\u4F9B\u5173\u95ED\u3002"],
+  ["claude-sonnet-5-5", "Claude Sonnet 5.5", "Claude", "\u652F\u6301\u4E94\u6863\u81EA\u9002\u5E94\u601D\u8003\u3002"],
+  ["claude-haiku-5-5", "Claude Haiku 5.5", "Claude", "\u652F\u6301\u4E94\u6863\u81EA\u9002\u5E94\u601D\u8003\u3002Anthropic Messages \u63A5\u53E3\u4E5F\u53EF\u5173\u95ED\u601D\u8003\u3002"],
+  ["claude-fable-5-1", "Claude Fable 5 / 5.1", "Claude", "\u4E94\u6863\u81EA\u9002\u5E94\u601D\u8003\uFF0C\u4E0D\u63D0\u4F9B\u5173\u95ED\u3002", ["claude-fable-5"]],
+  ["claude-fable-5-2", "Claude Fable / Mythos 5.2", "Claude", "\u4E94\u6863\u81EA\u9002\u5E94\u601D\u8003\uFF0C\u4E0D\u63D0\u4F9B\u5173\u95ED\u3002", ["claude-mythos-5-2"]],
+  ["claude-opus-4-8", "Claude Opus 4.7 / 4.8", "Claude", "\u4E94\u6863\u81EA\u9002\u5E94\u601D\u8003\u3002Anthropic Messages \u63A5\u53E3\u53EF\u5173\u95ED\u601D\u8003\u3002", ["claude-opus-4-7"]],
+  ["claude-opus-4-6", "Claude Opus 4.6", "Claude", "\u652F\u6301\u5173\u95ED\u53CA\u4F4E\u3001\u4E2D\u3001\u9AD8\u3001\u6700\u9AD8\uFF1B\u4E0D\u652F\u6301\u6781\u9AD8\u3002"],
+  ["claude-sonnet-4-6", "Claude Sonnet 4.6", "Claude", "\u652F\u6301\u5173\u95ED\u53CA\u4F4E\u3001\u4E2D\u3001\u9AD8\u3001\u6700\u9AD8\uFF1B\u4E0D\u652F\u6301\u6781\u9AD8\u3002"],
+  ["deepseek-flash", "DeepSeek V4.1 Flash\uFF081017\uFF09", "DeepSeek", "\u5B98\u65B9\u901A\u8FC7 deepseek-flash \u8C03\u7528 1017 \u7248\u672C\uFF0C\u652F\u6301\u5173\u95ED\u3001\u4F4E\u3001\u9AD8\u3001\u6700\u9AD8\u3002", ["deepseek-v4.1-flash"]],
+  ["deepseek-v4-pro", "DeepSeek V4 Pro", "DeepSeek", "\u6B63\u5F0F\u7248\u652F\u6301\u5173\u95ED\u3001\u4F4E\u3001\u9AD8\u3001\u6700\u9AD8\u3002"],
+  ["deepseek-v4-pro-0813", "DeepSeek V4 Pro\uFF080813\uFF09", "DeepSeek", "\u9002\u7528\u4E8E\u63D0\u4F9B 0813 \u5FEB\u7167\u7684\u63A5\u5165\u670D\u52A1\u3002", ["deepseek-v4-pro-20260813"]],
+  ["deepseek-v4-flash", "DeepSeek V4 Flash", "DeepSeek", "\u652F\u6301\u5173\u95ED\u53CA\u4F4E\u3001\u9AD8\u3001\u6700\u9AD8\u3002\u5B98\u65B9\u65E7\u522B\u540D\u5DF2\u8F6C\u81F3 V4.1 Flash\u3002"],
+  ["deepseek-v4-flash-0731", "DeepSeek V4 Flash\uFF080731\uFF09", "DeepSeek", "\u9002\u7528\u4E8E\u63D0\u4F9B 0731 \u5FEB\u7167\u7684\u63A5\u5165\u670D\u52A1\u3002", ["deepseek-v4-flash-20260731"]],
+  ["kimi-k3.1-pro", "Kimi K3.1 Pro / Highspeed", "Kimi", "\u5B98\u65B9\u63A5\u53E3\u59CB\u7EC8\u601D\u8003\uFF0C\u4EC5\u652F\u6301\u4F4E\u3001\u9AD8\u3001\u6700\u9AD8\uFF1B\u767E\u70BC\u652F\u6301\u8303\u56F4\u5355\u72EC\u5904\u7406\u3002", ["kimi-k3.1-pro-highspeed", "k3.1-pro", "k3.1-pro-highspeed"]],
+  ["kimi-k3", "Kimi K3", "Kimi", "\u652F\u6301\u4F4E\u3001\u9AD8\u3001\u6700\u9AD8\u3002", ["kimi-k3-256k", "k3", "k3-256k"]],
+  ["kimi-for-coding", "Kimi K2.8 Preview\uFF08Kimi Code\uFF09", "Kimi", "\u5BF9\u5E94 Kimi Code \u7684 kimi-for-coding\uFF0C\u652F\u6301\u4F4E\u3001\u9AD8\u3001\u6700\u9AD8\u3002"],
+  ["kimi-for-coding-highspeed", "Kimi K2.7 Code Highspeed", "Kimi", "\u56FA\u5B9A\u601D\u8003\uFF0C\u65E0\u53EF\u8C03\u6863\u4F4D\u3002\u5173\u95ED\u4F1A\u5207\u5230\u5176\u4ED6\u6A21\u578B\u3002"],
+  ["kimi-k2.6", "Kimi K2.6", "Kimi", "\u4EC5\u63D0\u4F9B\u601D\u8003\u5F00\u5173\u3002"],
+  ["kimi-k2.5", "Kimi K2.5", "Kimi", "\u4EC5\u63D0\u4F9B\u601D\u8003\u5F00\u5173\u3002"],
+  ["glm-5.4", "GLM 5.4", "GLM", "\u59CB\u7EC8\u601D\u8003\uFF0C\u4EC5\u652F\u6301\u4F4E\u3001\u9AD8\u3001\u6700\u9AD8\u3002"],
+  ["glm-5.3", "GLM 5.3", "GLM", "\u59CB\u7EC8\u601D\u8003\uFF0C\u4EC5\u652F\u6301\u4F4E\u3001\u9AD8\u3001\u6700\u9AD8\u3002"],
+  ["glm-5.3-flash", "GLM 5.3 Flash / FlashX", "GLM", "\u59CB\u7EC8\u601D\u8003\uFF0C\u4EC5\u652F\u6301\u4F4E\u3001\u9AD8\u3001\u6700\u9AD8\u3002", ["glm-5.3-flashx"]],
+  ["glm-5.2", "GLM 5.2", "GLM", "\u652F\u6301\u5173\u95ED\u3001\u9AD8\u3001\u6700\u9AD8\u3002"],
+  ["glm-5.1", "GLM 5 / 5.1", "GLM", "\u4EC5\u63D0\u4F9B\u601D\u8003\u5F00\u5173\u3002", ["glm-5"]],
+  ["qwen4-max", "Qwen4-Max", "Qwen", "\u652F\u6301\u5173\u95ED\u3001\u4F4E\u3001\u9AD8\u3001\u6781\u9AD8\u3002", ["qwen4-max-preview"]],
+  ["qwen3.8-max", "Qwen 3.8 Max", "Qwen", "\u767E\u70BC\uFF1A\u5173\u95ED\u3001\u4F4E\u3001\u4E2D\u3001\u6781\u9AD8\u3002\u672C\u5730\u670D\u52A1\u4FDD\u7559\u539F\u751F\u601D\u8003\uFF0C\u4E0D\u53D1\u9001\u5173\u95ED\u5F00\u5173\u3002"],
+  ["qwen3.8-flash", "Qwen 3.8 Flash", "Qwen", "\u767E\u70BC\uFF1A\u5173\u95ED\u3001\u4F4E\u3001\u4E2D\u3001\u6781\u9AD8\u3002\u672C\u5730\u670D\u52A1\u4FDD\u7559\u539F\u751F\u601D\u8003\u3002"],
+  ["qwen3.7-plus", "Qwen 3.7 Plus / Max / Flash", "Qwen", "\u4EC5\u63D0\u4F9B\u601D\u8003\u5F00\u5173\uFF1B\u672C\u5730\u670D\u52A1\u4F7F\u7528\u804A\u5929\u6A21\u677F\u5F00\u5173\u3002", ["qwen3.7-max", "qwen3.7-flash"]],
+  ["qwen3.5-27b", "Qwen 3.5 \u6DF7\u5408\u601D\u8003", "Qwen", "\u4EC5\u63D0\u4F9B\u601D\u8003\u5F00\u5173\uFF1B\u4E0D\u9002\u7528\u4E8E instruct\u3001embedding \u7B49\u4E13\u7528\u53D8\u4F53\u3002", ["qwen3.5-plus", "qwen3.5-flash"]],
+  ["gemini-4-hydrogen", "Gemini 4 Hydrogen", "Gemini", "OpenAI \u517C\u5BB9 Chat\uFF1A\u4F4E\u3001\u4E2D\u3001\u9AD8\u3001\u6781\u9AD8\u3002"],
+  ["gemini-4-neon", "Gemini 4 Neon", "Gemini", "OpenAI \u517C\u5BB9 Chat\uFF1A\u4F4E\u3001\u4E2D\u3001\u9AD8\u3001\u6781\u9AD8\u3002"],
+  ["gemini-4-carbon", "Gemini 4 Carbon", "Gemini", "OpenAI \u517C\u5BB9 Chat\uFF1A\u4F4E\u3001\u4E2D\u3001\u9AD8\u3002"],
+  ["gemini-4-argon", "Gemini 4 Argon", "Gemini", "OpenAI \u517C\u5BB9 Chat\uFF1A\u4F4E\u3001\u4E2D\u3001\u9AD8\u3002"],
+  ["gemini-3.8-flash", "Gemini 3.8 Flash", "Gemini", "OpenAI \u517C\u5BB9 Chat\uFF1A\u4F4E\u3001\u4E2D\u3001\u9AD8\u3002\u5B98\u65B9 Gemini 3.7 Flash \u5DF2\u8F6C\u81F3\u6B64\u7248\u672C\u3002", ["gemini-3.7-flash"]],
+  ["gemini-3.6-flash", "Gemini 3.6 Flash", "Gemini", "OpenAI \u517C\u5BB9 Chat\uFF1A\u6781\u4F4E\u3001\u4F4E\u3001\u4E2D\u3001\u9AD8\u3002\u5B98\u65B9 Gemini 3.5 Flash \u5DF2\u8F6C\u81F3\u6B64\u7248\u672C\u3002", ["gemini-3.5-flash"]],
+  ["gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", "Gemini", "OpenAI \u517C\u5BB9 Chat\uFF1A\u6781\u4F4E\u3001\u4F4E\u3001\u4E2D\u3001\u9AD8\u3002"],
+  ["gemini-3.1-pro-preview", "Gemini 3.1 Pro", "Gemini", "\u4EC5\u9002\u7528\u4E8E OpenAI \u517C\u5BB9 Chat \u63A5\u53E3\uFF1B\u4F4E\u3001\u4E2D\u3001\u9AD8\u4E09\u6863\u3002"],
+  ["gemini-3.1-flash-lite", "Gemini 3.1 Flash-Lite", "Gemini", "OpenAI \u517C\u5BB9 Chat\uFF1A\u6781\u4F4E\u3001\u4F4E\u3001\u4E2D\u3001\u9AD8\u3002", ["gemini-3.1-flash-lite-preview"]],
+  ["MiniMax-M4", "MiniMax M4", "MiniMax", "\u59CB\u7EC8\u601D\u8003\uFF0C\u652F\u6301\u4F4E\u3001\u4E2D\u3001\u9AD8\u3001\u6781\u9AD8\u3001\u6700\u9AD8\u3002"],
+  ["MiniMax-M3.1-Flash", "MiniMax M3.1 Flash", "MiniMax", "\u59CB\u7EC8\u601D\u8003\uFF0C\u652F\u6301\u4E94\u6863\u5F3A\u5EA6\uFF1B\u4E0D\u9002\u7528\u4E8E M3 \u6216 M2.x\u3002"],
+  ["Ling-3.2-flash", "\u8682\u8681 Ling 3.2 Flash", "Ling", "\u4F7F\u7528 thinking.type \u542F\u7528\u6216\u5173\u95ED\u601D\u8003\u3002"],
+  ["Ring-2.6-1T", "\u8682\u8681 Ring 2.6 1T", "Ling", "OpenAI \u517C\u5BB9 Chat\uFF1A\u9AD8\u3001\u6781\u9AD8\u4E24\u6863\uFF0C\u4F7F\u7528 reasoning.effort \u5B57\u6BB5\u3002"],
+  ["step-5", "\u9636\u8DC3\u661F\u8FB0 Step 5", "StepFun", "Chat Completions \u548C Responses \u652F\u6301\u4F4E\u3001\u4E2D\u3001\u9AD8\u3001\u6781\u9AD8\u3001\u6700\u9AD8\u3002"],
+  ["step-5-preview", "\u9636\u8DC3\u661F\u8FB0 Step 5 Preview", "StepFun", "Chat Completions \u652F\u6301\u4F4E\u3001\u4E2D\u3001\u9AD8\u3002"],
+  ["step-3.7-flash", "\u9636\u8DC3\u661F\u8FB0 Step 3.7 Flash", "StepFun", "Chat Completions \u652F\u6301\u4F4E\u3001\u4E2D\u3001\u9AD8\u3002"],
+  ["hy4", "\u817E\u8BAF\u6DF7\u5143 Hy4 / Hy4 Flash", "\u6DF7\u5143", "\u9002\u7528\u4E8E\u817E\u8BAF\u4E91 TokenHub \u7684 Chat Completions\u3002\u4EC5\u63D0\u4F9B\u9AD8\u548C\u5173\u95ED\u4E24\u6863\u3002", ["hy4-flash"]],
+  ["doubao-seed-2-1-pro-260915", "\u8C46\u5305 Seed 2.1 Pro / Lite", "\u8C46\u5305", "\u706B\u5C71\u65B9\u821F Chat Completions \u548C Responses \u652F\u6301\u5173\u95ED\u3001\u4F4E\u3001\u4E2D\u3001\u9AD8\u3002", ["doubao-seed-2-1-lite-260915"]],
+  ["mistral-large-4", "Mistral Large 4", "Mistral", "Chat Completions \u652F\u6301\u4F4E\u3001\u4E2D\u3001\u9AD8\u3002", ["mistral-large-4-0"]]
+].map(([modelId, label, brand, description = "\u6309\u6240\u9009\u6A21\u578B\u7684\u5DF2\u77E5\u6863\u4F4D\u914D\u7F6E\u3002", aliases = []]) => ({ id: "model:" + modelId.toLowerCase(), modelId, label, brand, description, aliases }));
+function matchesModelTemplate(template, entry) {
+  const id = modelIdentity(entry);
+  return [template.modelId, ...template.aliases].some((candidate) => {
+    const name = candidate.toLowerCase();
+    if (!id.startsWith(name)) return false;
+    return /^(?:-(?:\d{8}|\d{4}-\d{2}-\d{2}|\d{4}))?(?::(?:free|nitro|floor))?$/.test(id.slice(name.length));
+  });
+}
+function modelIdentity(entry) {
+  const id = typeof entry === "string" ? entry : entry?.id;
+  return typeof id === "string" ? id.split("/").at(-1).toLowerCase() : "";
+}
+function endpointKind(profile) {
+  let host;
+  try {
+    host = new URL(profile.baseURL).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+  const domain = (name) => host === name || host.endsWith("." + name);
+  if (domain("openrouter.ai")) return "openrouter";
+  if (domain("together.ai") || domain("together.xyz")) return "together";
+  if (domain("dashscope.aliyuncs.com") || domain("maas.aliyuncs.com") || domain("qwencloudapi.com")) return "qwen";
+  if (domain("bigmodel.cn") || domain("z.ai")) return "zai";
+  if (domain("moonshot.ai") || domain("moonshot.cn") || domain("kimi.ai") || domain("deepseek.com")) return "deepseek";
+  if (host === "localhost" || host === "[::1]" || /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(?:1[6-9]|2\d|3[01])\./.test(host)) return "local";
+  return "";
+}
+function modelRule(profile, entry) {
+  const id = modelIdentity(entry);
+  const endpoint = endpointKind(profile);
+  let rule;
+  if (!openaiSpecialized.test(id) && version(id, "gpt-6\\.2-(?:astra|sol)")) rule = { label: "GPT-6.2 Astra / Sol", api: "openai-responses", efforts: FIVE, family: "openai" };
+  else if (!openaiSpecialized.test(id) && version(id, "gpt-6-astra|gpt-6\\.1-sol")) rule = { label: "GPT-6 Astra / GPT-6.1 Sol", api: "openai-responses", efforts: FIVE, family: "openai" };
+  else if (!openaiSpecialized.test(id) && version(id, "gpt-6-sol|gpt-6-luna|gpt-6\\.1-terra")) rule = { label: "GPT-6 Sol / Luna / GPT-6.1 Terra", api: "openai-responses", efforts: { off: "none", ...FIVE }, family: "openai" };
+  else if (version(id, "gpt-5(?:\\.3)?-chat-latest")) rule = { label: "OpenAI \u975E\u63A8\u7406\u804A\u5929\u6A21\u578B", api: "openai-responses", efforts: false, family: "openai" };
+  else if (version(id, "gpt-5\\.2-chat-latest")) rule = { label: "GPT-5.2 Chat", api: "openai-responses", efforts: { medium: "medium", xhigh: "xhigh" }, family: "openai" };
+  else if (version(id, "gpt-5-pro")) rule = { label: "GPT-5 Pro", api: "openai-responses", efforts: { high: "high" }, family: "openai" };
+  else if (version(id, "gpt-5\\.[245]-pro")) rule = { label: "GPT-5 Pro \u4E09\u6863", api: "openai-responses", efforts: { medium: "medium", high: "high", xhigh: "xhigh" }, family: "openai" };
+  else if (version(id, "gpt-5\\.3-codex-spark")) rule = { label: "GPT-5.3 Codex Spark", api: "openai-responses", efforts: FOUR, family: "openai" };
+  else if (version(id, "gpt-5\\.3-codex|gpt-5\\.4-(?:mini|nano)")) rule = { label: "OpenAI \u5DF2\u77E5\u63A8\u7406\u6A21\u578B", api: "openai-responses", efforts: { off: "none", ...FOUR }, family: "openai" };
+  else if (version(id, "gpt-5-(?:mini|nano)")) rule = { label: "GPT-5 Mini / Nano", api: "openai-responses", efforts: { minimal: "minimal", ...THREE }, family: "openai" };
+  else if (!openaiSpecialized.test(id) && version(id, "gpt-5\\.6(?:-(?:sol|luna|terra))?")) rule = { label: "GPT-5.6 \u63A8\u7406\u6A21\u578B", api: "openai-responses", efforts: { off: "none", ...FIVE }, family: "openai" };
+  else if (version(id, "o1-pro|o3-(?:mini|pro)|o4-mini")) rule = { label: "OpenAI o \u7CFB\u5217\u63A8\u7406\u6A21\u578B", api: "openai-responses", efforts: THREE, family: "openai" };
+  else if (version(id, "gpt-daybreak-(?:blue|red)")) rule = { label: "GPT Daybreak", api: "openai-responses", efforts: { off: "none", ...FIVE }, family: "openai" };
+  else if (version(id, "gpt-oss-(?:120b|20b)")) rule = { label: "GPT-OSS \u5F00\u6E90\u63A8\u7406", api: CHAT, efforts: THREE, compat: chat("openai", { supportsReasoningEffort: true }), family: "gpt-oss" };
+  else if (version(id, "grok-4\\.[67]")) rule = { label: "Grok 4.6 / 4.7", api: "openai-responses", efforts: FOUR, family: "openai" };
+  else if (version(id, "grok-4\\.5")) rule = { label: "Grok 4.5", api: "openai-responses", efforts: THREE, family: "openai" };
+  else if (version(id, "grok-4\\.3")) rule = { label: "Grok 4.3", api: "openai-responses", efforts: { off: "none", ...THREE }, family: "openai" };
+  else if (!openaiSpecialized.test(id) && version(id, "gpt-5")) rule = { label: "GPT-5", api: "openai-responses", efforts: { minimal: "minimal", ...THREE }, family: "openai" };
+  else if (!openaiSpecialized.test(id) && version(id, "gpt-5\\.1")) rule = { label: "GPT-5.1", api: "openai-responses", efforts: { off: "none", ...THREE }, family: "openai" };
+  else if (!openaiSpecialized.test(id) && version(id, "gpt-5\\.[245]")) rule = { label: "OpenAI \u5DF2\u77E5\u63A8\u7406\u6A21\u578B", api: "openai-responses", efforts: { off: "none", ...FOUR }, family: "openai" };
+  else if (!openaiSpecialized.test(id) && /^(?:gpt-(?:[5-9](?:\.|-)|[1-9]\d)|o[1-9](?:-|$))/.test(id)) rule = { label: "OpenAI \u63A8\u7406\u6A21\u578B\u7CFB\u5217", api: "openai-responses", efforts: THREE, family: "openai", inferred: true };
+  else if (version(id, "claude-(?:opus|sonnet)-5(?:-5)?|claude-opus-4-[78]|claude-haiku-5-5|claude-(?:fable|mythos)-5(?:-[12])?")) rule = { label: "Claude \u81EA\u9002\u5E94\u4E94\u6863", api: ANTHROPIC, efforts: FIVE, compat: { forceAdaptiveThinking: true }, family: "anthropic" };
+  else if (version(id, "claude-(?:opus|sonnet)-4-6")) rule = { label: "Claude 4.6 \u81EA\u9002\u5E94", api: ANTHROPIC, efforts: { off: null, ...THREE, max: "max" }, compat: { forceAdaptiveThinking: true }, family: "anthropic" };
+  else if (version(id, "claude-(?:opus|sonnet|haiku)-4-5|claude-(?:opus|sonnet)-4(?:-[01])?|claude-3-7-sonnet")) rule = { label: "Claude \u6269\u5C55\u601D\u8003\u9884\u7B97", api: ANTHROPIC, efforts: { off: null, minimal: "minimal", ...THREE }, compat: { forceAdaptiveThinking: false }, family: "anthropic" };
+  else if (version(id, "deepseek-v4-flash-(?:0731|20260731)|deepseek-v4-pro-(?:0813|20260813)")) rule = deepseekV4(profile.api);
+  else if (version(id, "deepseek-v4-(?:flash|pro)-\\d{4}")) rule = { label: "DeepSeek V4 \u65E5\u671F\u5FEB\u7167", api: CHAT, efforts: { off: null, high: "high", max: "max" }, compat: DEEPSEEK_CHAT, family: "deepseek" };
+  else if (version(id, "deepseek-v4-pro") && (endpoint === "qwen" || id.startsWith("deepseek-v4-pro-"))) rule = deepseekV4(profile.api, { high: "high", max: "max" });
+  else if (version(id, "deepseek-v4\\.1-flash|deepseek-v4-flash|deepseek-v4-pro|deepseek-flash")) rule = deepseekV4(profile.api);
+  else if (version(id, "kimi-k3(?:-256k)?|k3(?:-256k)?|(?:kimi-)?k3\\.1-pro|kimi-for-coding(?!-highspeed)")) {
+    const label = id.startsWith("kimi-for-coding") ? "Kimi K2.8 Preview" : /k3\.1-pro/.test(id) ? "Kimi K3.1 Pro" : "Kimi K3";
+    const efforts = { low: "low", high: "high", max: "max" };
+    rule = profile.api === "openai-responses" ? { label, api: "openai-responses", efforts, family: "kimi" } : { label, api: CHAT, efforts, compat: chat("openai", { supportsReasoningEffort: true, requiresReasoningContentOnAssistantMessages: true }), family: "kimi" };
+  } else if (version(id, "kimi-for-coding-highspeed")) rule = { label: "Kimi K2.7 Code Highspeed", api: CHAT, efforts: { high: "high" }, compat: chat("deepseek", { requiresReasoningContentOnAssistantMessages: true }), family: "kimi" };
+  else if (version(id, "minimax-m4|minimax-m3\\.1-flash")) rule = { label: id.startsWith("minimax-m4") ? "MiniMax M4" : "MiniMax M3.1 Flash", api: CHAT, efforts: FIVE, compat: chat("openai", { supportsReasoningEffort: true, requiresReasoningContentOnAssistantMessages: true }), family: "minimax" };
+  else if (id.startsWith("gemini-") && !/(?:^|-)(?:audio|embedding|image|live|transcribe|tts)(?:-|$)/.test(id)) {
+    const geminiEfforts = version(id, "gemini-4-(?:hydrogen|neon)") ? FOUR : version(id, "gemini-4-(?:carbon|argon)|gemini-3\\.8-flash|gemini-3\\.7-flash|gemini-3\\.1-pro-preview") ? THREE : version(id, "gemini-3\\.6-flash|gemini-3\\.5-flash(?:-lite)?|gemini-3\\.1-flash-lite|gemini-3-flash-preview") ? { minimal: "minimal", ...THREE } : void 0;
+    if (geminiEfforts) rule = {
+      label: "Gemini OpenAI \u517C\u5BB9\u63A5\u53E3",
+      api: CHAT,
+      efforts: geminiEfforts,
+      compat: chat("openai", { supportsReasoningEffort: true }),
+      family: "google"
+    };
+  } else if (version(id, "deepseek-v3\\.[12]|kimi-k2\\.[567]")) rule = { label: "DeepSeek / Kimi \u601D\u8003\u5F00\u5173", api: CHAT, efforts: TOGGLE, compat: chat("deepseek", { requiresReasoningContentOnAssistantMessages: true }), family: "deepseek" };
+  else if (version(id, "ring-2\\.6-1t")) rule = { label: "\u8682\u8681 Ring 2.6 1T", api: CHAT, efforts: { high: "high", xhigh: "xhigh" }, compat: chat("openrouter"), family: "ant" };
+  else if (version(id, "ling-3\\.2-flash")) rule = { label: "\u8682\u8681 Ling 3.2 Flash", api: CHAT, efforts: TOGGLE, compat: chat("deepseek"), family: "ant" };
+  else if (version(id, "glm-5\\.[34]")) rule = { label: "GLM 5.3 / 5.4 \u56FA\u5B9A\u601D\u8003", api: CHAT, efforts: { low: "low", high: "high", max: "max" }, compat: chat("zai", { supportsReasoningEffort: true, requiresReasoningContentOnAssistantMessages: true }), family: "zai" };
+  else if (version(id, "glm-5\\.2")) rule = { label: "GLM 5.2 \u601D\u8003\u5F3A\u5EA6", api: CHAT, efforts: { off: "none", high: "high", max: "max" }, compat: chat("zai", { supportsReasoningEffort: true, requiresReasoningContentOnAssistantMessages: true }), family: "zai" };
+  else if (version(id, "glm-5(?:\\.1)?|glm-4\\.[567]")) rule = { label: "GLM \u601D\u8003\u5F00\u5173", api: CHAT, efforts: TOGGLE, compat: chat("zai", { requiresReasoningContentOnAssistantMessages: true }), family: "zai" };
+  else if (version(id, "step-5-preview|step-3\\.7-flash")) rule = { label: id.startsWith("step-5") ? "Step 5 Preview" : "Step 3.7 Flash", api: CHAT, efforts: THREE, compat: chat("openai", { supportsReasoningEffort: true }), family: "stepfun" };
+  else if (version(id, "step-5")) rule = profile.api === "openai-responses" ? { label: "Step 5", api: "openai-responses", efforts: FIVE, family: "stepfun" } : { label: "Step 5", api: CHAT, efforts: FIVE, compat: chat("openai", { supportsReasoningEffort: true }), family: "stepfun" };
+  else if (endpoint !== "local" && version(id, "hy4-flash|hy4(?!-preview)")) rule = { label: "\u6DF7\u5143 Hy4", api: CHAT, efforts: { off: "no_think", high: "high" }, compat: chat("openai", { supportsReasoningEffort: true, requiresReasoningContentOnAssistantMessages: true }), family: "hunyuan" };
+  else if (version(id, "doubao-seed-2-1-(?:pro|lite)-260915")) {
+    const efforts = { off: "none", ...THREE };
+    rule = profile.api === "openai-responses" ? { label: "\u8C46\u5305 Seed 2.1", api: "openai-responses", efforts, family: "doubao" } : { label: "\u8C46\u5305 Seed 2.1", api: CHAT, efforts, compat: chat("openai", { supportsReasoningEffort: true }), family: "doubao" };
+  } else if (version(id, "mistral-large-4(?:-0)?")) rule = { label: "Mistral Large 4", api: CHAT, efforts: THREE, compat: chat("openai", { supportsReasoningEffort: true }), family: "mistral" };
+  else if (version(id, "qwen4-max(?:-preview)?")) {
+    const efforts = { low: "low", high: "high", xhigh: "xhigh" };
+    rule = profile.api === "openai-responses" ? { label: "Qwen4-Max", api: "openai-responses", efforts: { off: "none", ...efforts }, family: "qwen" } : { label: "Qwen4-Max", api: CHAT, efforts: { off: null, ...efforts }, compat: chat("qwen", { supportsReasoningEffort: true }), family: "qwen" };
+  } else if (/^qwen(?:3(?:\.[5-8])?|4)(?:[-.:]|$)/.test(id) && !/(?:caption|embedding|rerank|guard|instruct|thinking)/.test(id)) {
+    if (/^qwen3\.8(?:[-.:]|$)/.test(id)) {
+      rule = {
+        label: endpoint === "local" ? "Qwen 3.8 \u672C\u5730\u4E09\u6863" : "Qwen 3.8 \u601D\u8003\u5F3A\u5EA6",
+        api: CHAT,
+        efforts: { ...endpoint === "local" ? {} : { off: null }, low: "low", medium: "medium", xhigh: "xhigh" },
+        compat: chat(endpoint === "local" ? "openai" : "qwen", { supportsReasoningEffort: true, supportsThinkingTokenBudget: false }),
+        family: "qwen"
+      };
+    } else rule = {
+      label: endpoint === "local" ? "Qwen \u672C\u5730\u804A\u5929\u6A21\u677F" : "Qwen \u601D\u8003\u5F00\u5173",
+      api: CHAT,
+      efforts: TOGGLE,
+      compat: endpoint === "local" ? chat("chat-template", { chatTemplateKwargs: { enable_thinking: { $var: "thinking.enabled" } } }) : chat("qwen"),
+      family: "qwen",
+      inferred: endpoint !== "qwen" && endpoint !== "local"
+    };
+  }
+  if (!rule) return void 0;
+  const serviceChat = ["openrouter", "together", "qwen"].includes(endpoint);
+  const api = profile.api ?? (serviceChat ? CHAT : rule.api);
+  if (rule.family === "openai") {
+    if (api === CHAT) {
+      if (version(id, "gpt-5\\.[245]-pro") && endpoint !== "openrouter") return void 0;
+      rule = { ...rule, compat: chat("openai", { supportsReasoningEffort: true }) };
+    } else if (!RESPONSES.includes(api)) return void 0;
+  } else if (api !== rule.api && !(api === CHAT && serviceChat)) return void 0;
+  if (api === ANTHROPIC && version(id, "claude-haiku-5-5|claude-opus-5(?!-5)|claude-sonnet-5(?!-5)|claude-opus-4-[78]")) rule = { ...rule, efforts: { off: null, ...FIVE } };
+  if (api === CHAT && endpoint === "openrouter") rule = { ...rule, compat: chat("openrouter"), efforts: rule.efforts === false ? false : Object.fromEntries(Object.entries(rule.efforts).map(([key, value]) => [key, key === "off" ? "none" : value])) };
+  else if (api === CHAT && endpoint === "together") rule = { ...rule, efforts: rule.efforts === false ? false : Object.hasOwn(rule.efforts, "off") ? TOGGLE : { high: "high" }, compat: chat("together") };
+  else if (api === CHAT && endpoint === "qwen" && !["openai", "qwen"].includes(rule.family)) {
+    if (rule.family === "kimi" && !version(id, "kimi-for-coding(?:-highspeed)?")) rule = { ...rule, efforts: { off: null, ...THREE, max: "max" }, compat: chat("qwen", { supportsReasoningEffort: true, requiresReasoningContentOnAssistantMessages: true }) };
+    else if (["deepseek", "zai"].includes(rule.family)) rule = {
+      ...rule,
+      efforts: Object.fromEntries(Object.entries(rule.efforts).map(([key, value]) => [key, key === "off" ? null : value])),
+      compat: chat("qwen", { supportsReasoningEffort: rule.compat?.supportsReasoningEffort ?? false, requiresReasoningContentOnAssistantMessages: true })
+    };
+    else return void 0;
+  }
+  return { ...rule, api };
+}
+
+// src/auto-reasoning/policy.js
+var LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+var LABELS = { off: "\u5173\u95ED", minimal: "\u6781\u4F4E", low: "\u4F4E", medium: "\u4E2D", high: "\u9AD8", xhigh: "\u6781\u9AD8", max: "\u6700\u9AD8" };
+var THREE2 = { low: "low", medium: "medium", high: "high" };
+var FOUR2 = { ...THREE2, xhigh: "xhigh" };
+var FIVE2 = { ...FOUR2, max: "max" };
+var TOGGLE2 = { off: null, high: "high" };
+var BUDGET = { off: null, minimal: "minimal", ...THREE2 };
+var RESPONSES_APIS = ["openai-responses", "azure-openai-responses", "openai-codex-responses"];
+var completions = (format, extra = {}) => ({
+  thinkingFormat: format,
+  supportsReasoningEffort: false,
+  supportsThinkingTokenBudget: false,
+  requiresReasoningContentOnAssistantMessages: false,
+  chatTemplateKwargs: {},
+  chatTemplateArgs: {},
+  ...extra
+});
+var PRESETS = {
+  openai: { label: "OpenAI Chat \u4E09\u6863", description: "\u9002\u7528\u4E8E\u652F\u6301 low\u3001medium\u3001high \u7684 Chat Completions \u63A5\u53E3\u3002", efforts: THREE2, compat: completions("openai", { supportsReasoningEffort: true }), api: "openai-completions" },
+  "openai-xhigh": { label: "OpenAI Chat \u56DB\u6863\uFF08\u542B xhigh\uFF09", description: "\u63A5\u53E3\u9700\u989D\u5916\u652F\u6301 xhigh\u3002", efforts: FOUR2, compat: completions("openai", { supportsReasoningEffort: true }), api: "openai-completions" },
+  "openai-max": { label: "OpenAI Chat \u4E94\u6863\uFF08\u542B max\uFF09", description: "\u9002\u7528\u4E8E\u660E\u786E\u652F\u6301 low \u81F3 max \u7684\u6A21\u578B\u6216\u4E2D\u8F6C\u63A5\u53E3\u3002", efforts: FIVE2, compat: completions("openai", { supportsReasoningEffort: true }), api: "openai-completions" },
+  "openai-none": { label: "OpenAI Chat \u53EF\u5173\u95ED / \u6781\u4F4E / \u56DB\u6863", description: "\u63A5\u53E3\u9700\u652F\u6301 none\u3001minimal \u53CA xhigh\u3002", efforts: { off: "none", minimal: "minimal", ...FOUR2 }, compat: completions("openai", { supportsReasoningEffort: true }), api: "openai-completions" },
+  "responses-basic": { label: "Responses \u4E09\u6863", description: "\u9002\u7528\u4E8E\u652F\u6301 low\u3001medium\u3001high \u7684 Responses \u63A5\u53E3\u3002", efforts: THREE2, api: "openai-responses", apis: RESPONSES_APIS },
+  responses: { label: "Responses \u56DB\u6863\uFF08\u542B xhigh\uFF09", description: "\u63A5\u53E3\u9700\u989D\u5916\u652F\u6301 xhigh\u3002", efforts: FOUR2, api: "openai-responses", apis: RESPONSES_APIS },
+  "responses-max": { label: "Responses \u4E94\u6863\uFF08\u542B max\uFF09", description: "\u9002\u7528\u4E8E\u660E\u786E\u652F\u6301 low \u81F3 max \u7684\u6A21\u578B\u6216\u4E2D\u8F6C\u63A5\u53E3\u3002", efforts: FIVE2, api: "openai-responses", apis: RESPONSES_APIS },
+  "responses-none": { label: "Responses \u53EF\u5173\u95ED / \u6781\u4F4E / \u56DB\u6863", description: "\u63A5\u53E3\u9700\u652F\u6301 none\u3001minimal \u53CA xhigh\u3002", efforts: { off: "none", minimal: "minimal", ...FOUR2 }, api: "openai-responses", apis: RESPONSES_APIS },
+  deepseek: { label: "DeepSeek \u601D\u8003\u5F00\u5173 / \u9AD8\u3001\u6700\u9AD8", description: "\u9002\u7528\u4E8E\u652F\u6301 high\u3001max \u548C\u601D\u8003\u5F00\u5173\u7684 DeepSeek \u517C\u5BB9\u63A5\u53E3\u3002", efforts: { off: null, high: "high", max: "max" }, compat: completions("deepseek", { supportsReasoningEffort: true, requiresReasoningContentOnAssistantMessages: true }), api: "openai-completions" },
+  "deepseek-flash": { label: "DeepSeek \u601D\u8003\u5F00\u5173 / \u4F4E\u3001\u9AD8\u3001\u6700\u9AD8", description: "\u9002\u7528\u4E8E\u652F\u6301 low\u3001high\u3001max \u548C\u601D\u8003\u5F00\u5173\u7684 DeepSeek \u517C\u5BB9\u63A5\u53E3\u3002", efforts: { off: null, low: "low", high: "high", max: "max" }, compat: completions("deepseek", { supportsReasoningEffort: true, requiresReasoningContentOnAssistantMessages: true }), api: "openai-completions" },
+  "deepseek-toggle": { label: "DeepSeek / Kimi \u601D\u8003\u5F00\u5173", description: "\u53EA\u53D1\u9001\u601D\u8003\u5F00\u5173\uFF0C\u4E0D\u53D1\u9001 reasoning_effort\u3002", efforts: TOGGLE2, compat: completions("deepseek", { requiresReasoningContentOnAssistantMessages: true }), api: "openai-completions" },
+  "anthropic-adaptive": { label: "Claude \u81EA\u9002\u5E94\u56DB\u6863\uFF08\u542B max\uFF09", description: "\u9002\u7528\u4E8E\u652F\u6301 adaptive thinking \u7684 Claude \u6A21\u578B\u6216\u517C\u5BB9\u63A5\u53E3\u3002", efforts: { off: null, ...THREE2, max: "max" }, compat: { forceAdaptiveThinking: true }, api: "anthropic-messages" },
+  "anthropic-xhigh": { label: "Claude \u81EA\u9002\u5E94\u4E94\u6863\uFF08\u542B xhigh / max\uFF09", description: "\u6A21\u578B\u6216\u4E2D\u8F6C\u63A5\u53E3\u9700\u660E\u786E\u652F\u6301 xhigh\u3002", efforts: { off: null, ...FIVE2 }, compat: { forceAdaptiveThinking: true }, api: "anthropic-messages" },
+  "anthropic-budget": { label: "Claude \u4F20\u7EDF\u601D\u8003\u9884\u7B97", description: "\u9002\u7528\u4E8E\u4F7F\u7528 budget_tokens \u7684\u4F20\u7EDF\u6269\u5C55\u601D\u8003\u63A5\u53E3\u3002", efforts: BUDGET, compat: { forceAdaptiveThinking: false }, api: "anthropic-messages" },
+  "zai-toggle": { label: "GLM / \u667A\u8C31 \u601D\u8003\u5F00\u5173", description: "\u53D1\u9001 thinking \u5F00\u5173\u5E76\u4FDD\u7559\u63A8\u7406\u5185\u5BB9\uFF0C\u4E0D\u53D1\u9001\u5F3A\u5EA6\u3002", efforts: TOGGLE2, compat: completions("zai", { requiresReasoningContentOnAssistantMessages: true }), api: "openai-completions" },
+  "qwen-toggle": { label: "Qwen / \u767E\u70BC \u601D\u8003\u5F00\u5173", description: "\u9002\u7528\u4E8E\u4F7F\u7528 enable_thinking \u7684\u63A5\u53E3\u3002", efforts: TOGGLE2, compat: completions("qwen"), api: "openai-completions" },
+  "qwen-budget": { label: "Qwen / \u767E\u70BC \u601D\u8003\u9884\u7B97", description: "\u9002\u7528\u4E8E\u540C\u65F6\u652F\u6301 enable_thinking \u548C thinking_budget \u7684\u63A5\u53E3\u3002", efforts: BUDGET, compat: completions("qwen", { supportsThinkingTokenBudget: true, thinkingTokenBudgetField: "thinking_budget" }), api: "openai-completions" },
+  "qwen-chat-template": { label: "Qwen \u672C\u5730\u670D\u52A1\uFF08\u4FDD\u7559\u601D\u8003\uFF09", description: "\u9002\u7528\u4E8E\u652F\u6301 chat_template_kwargs \u4E0E preserve_thinking \u7684\u672C\u5730\u670D\u52A1\u3002", efforts: TOGGLE2, compat: completions("qwen-chat-template"), api: "openai-completions" },
+  "string-thinking": { label: "\u901A\u7528\u5B57\u7B26\u4E32\u601D\u8003\uFF08thinking\uFF09", description: "\u901A\u8FC7\u9876\u5C42 thinking \u5B57\u7B26\u4E32\u53D1\u9001\u6863\u4F4D\uFF0C\u9002\u7528\u4E8E\u81EA\u5E26\u8BE5\u53C2\u6570\u7684\u63A8\u7406\u670D\u52A1\u3002", efforts: { off: "none", ...THREE2 }, compat: completions("string-thinking"), api: "openai-completions" },
+  "ant-ling": { label: "\u8682\u8681 Ring / Ling \u4E24\u6863", description: "\u901A\u8FC7\u9876\u5C42 reasoning.effort \u53D1\u9001\u5F3A\u5EA6\uFF1B\u4EC5\u9AD8\u3001\u6781\u9AD8\u4E24\u6863\u3002", efforts: { high: "high", xhigh: "xhigh" }, compat: completions("openrouter"), api: "openai-completions" },
+  "chat-template": { label: "vLLM / SGLang \u601D\u8003\u5F00\u5173", description: "\u901A\u8FC7 chat_template_kwargs.enable_thinking \u5207\u6362\u3002", efforts: TOGGLE2, compat: completions("chat-template", { chatTemplateKwargs: { enable_thinking: { $var: "thinking.enabled" } } }), api: "openai-completions" },
+  "chat-template-budget": { label: "vLLM / SGLang \u601D\u8003\u9884\u7B97", description: "\u670D\u52A1\u7AEF\u6A21\u677F\u9700\u652F\u6301 thinking_budget \u53C2\u6570\u3002", efforts: BUDGET, compat: completions("chat-template", { chatTemplateKwargs: { enable_thinking: { $var: "thinking.enabled" }, thinking_budget: { $var: "thinking.budget", omitWhenOff: true } } }), api: "openai-completions" },
+  openrouter: { label: "OpenRouter \u56DB\u6863 / \u5173\u95ED", description: "\u901A\u8FC7\u5D4C\u5957 reasoning.effort \u53D1\u9001\u5F3A\u5EA6\uFF1B\u5177\u4F53\u6863\u4F4D\u4EE5\u6240\u9009\u6A21\u578B\u4E3A\u51C6\u3002", efforts: { off: "none", ...FOUR2 }, compat: completions("openrouter"), api: "openai-completions" },
+  "together-toggle": { label: "Together \u601D\u8003\u5F00\u5173", description: "\u9002\u7528\u4E8E\u4F7F\u7528 reasoning.enabled \u7684\u63A5\u53E3\u3002", efforts: TOGGLE2, compat: completions("together"), api: "openai-completions" },
+  baseten: { label: "Baseten \u601D\u8003\u5F00\u5173 / \u4E09\u6863", description: "\u63A5\u53E3\u9700\u652F\u6301 chat_template_args.enable_thinking \u4E0E reasoning_effort\u3002", efforts: { off: null, ...THREE2 }, compat: completions("baseten", { supportsReasoningEffort: true, chatTemplateArgs: { enable_thinking: { $var: "thinking.enabled" } } }), api: "openai-completions" },
+  disabled: { label: "\u4E0D\u652F\u6301\u63A8\u7406", description: "\u5173\u95ED\u672C\u6A21\u578B\u7684\u63A8\u7406\u80FD\u529B\u58F0\u660E\u3002", efforts: false }
+};
+var REASONING_COMPAT_KEYS = ["thinkingFormat", "supportsReasoningEffort", "requiresReasoningContentOnAssistantMessages", "thinkingTokenBudgetField", "supportsThinkingTokenBudget", "forceAdaptiveThinking", "chatTemplateKwargs", "chatTemplateArgs"];
+var isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+var asModel = (entry) => typeof entry === "string" ? { id: entry } : entry;
+var sameValue = (a, b) => {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((value, index) => sameValue(value, b[index]));
+  if (!isObject(a) || !isObject(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameValue(a[key], b[key]));
+};
+function compatiblePresets(api) {
+  return Object.entries(PRESETS).filter(([, preset]) => !api || !preset.api || (preset.apis ?? [preset.api]).includes(api));
+}
+function modelPresets(profile, entry) {
+  const actual = modelRule(profile, entry);
+  const identity = modelIdentity(entry).split(":")[0];
+  const transport = endpointKind(profile);
+  const entries = MODEL_TEMPLATES.flatMap((template) => {
+    const rule = modelRule(profile, template.modelId);
+    if (!rule) return [];
+    const compat = rule.api === "openai-completions" ? completions(rule.compat?.thinkingFormat ?? "openai", rule.compat) : rule.compat;
+    const note = transport === "together" ? "\u5F53\u524D Together \u63A5\u53E3\u4EC5\u914D\u7F6E\u601D\u8003\u5F00\u5173\uFF0C\u4E0D\u63D0\u4F9B\u5206\u6863\u3002" : transport === "openrouter" ? "\u4F7F\u7528 OpenRouter \u7684 reasoning.effort \u53C2\u6570\u3002" : transport === "qwen" ? "\u4F7F\u7528\u767E\u70BC\u7684\u6A21\u578B\u6863\u4F4D\u4E0E enable_thinking \u53C2\u6570\u3002" : "";
+    return [[template.id, {
+      ...template,
+      ...rule,
+      compat,
+      label: template.label,
+      description: template.description + (note ? " " + note : ""),
+      recommended: Boolean(actual && matchesModelTemplate(template, entry) && sameValue(actual.efforts, rule.efforts) && sameValue(actual.compat, rule.compat))
+    }]];
+  });
+  const recommended = entries.find(([, preset]) => preset.recommended && [preset.modelId, ...preset.aliases].some((id) => id.toLowerCase() === identity)) ?? entries.find(([, preset]) => preset.recommended);
+  if (!recommended) return entries;
+  for (const entry2 of entries) entry2[1].recommended = entry2 === recommended;
+  return [recommended, ...entries.filter((entry2) => entry2 !== recommended)];
+}
+function matchesPreset(profile, model, preset) {
+  if (!sameValue(model.reasoningEfforts, preset.efforts)) return false;
+  if (preset.efforts === false) return true;
+  const compat = { ...profile.compat, ...model.compat };
+  return REASONING_COMPAT_KEYS.every((key) => {
+    const expected = preset.compat?.[key];
+    const actual = compat[key];
+    return expected === void 0 ? actual === void 0 || isObject(actual) && !Object.keys(actual).length : sameValue(actual, expected);
+  });
+}
+function identifyModelPreset(profile, entry) {
+  const model = asModel(entry);
+  if (!isObject(model)) return "";
+  return modelPresets(profile, model).find(([, preset]) => preset.recommended && matchesPreset(profile, model, preset))?.[0] ?? "";
+}
+function identifyPreset(profile, entry) {
+  const model = asModel(entry);
+  if (!isObject(model)) return "";
+  return compatiblePresets(profile.api).find(([, preset]) => matchesPreset(profile, model, preset))?.[0] ?? "";
+}
+function presetOps(route, profile, index, presetId, preferred = "medium") {
+  const preset = modelPresets(profile, profile.models?.[index]).find(([id]) => id === presetId)?.[1] ?? compatiblePresets(profile.api).find(([id]) => id === presetId)?.[1];
+  if (!preset) throw new Error("\u6B64\u6A21\u677F\u4E0E\u4F9B\u5E94\u5546\u63A5\u53E3\u534F\u8BAE\u4E0D\u517C\u5BB9\u3002");
+  return capabilityOps(route, profile, index, preset, preferred);
+}
+function automaticPresetOps(route, profile, index, preferred = "medium", catalog = []) {
+  const target = asModel(profile.models?.[index]);
+  const automatic = automaticModel(catalog, route, profile, { id: target?.id });
+  if (!automatic) throw new Error("\u672A\u627E\u5230\u8BE5\u6A21\u578B\u4E0E\u63A5\u53E3\u534F\u8BAE\u7684\u5339\u914D\u89C4\u5219\uFF0C\u8BF7\u624B\u52A8\u9009\u62E9\u80FD\u529B\u6A21\u677F\u3002");
+  return capabilityOps(route, profile, index, automatic, preferred);
+}
+function strengthSelection(profile, entry) {
+  const model = asModel(entry);
+  const configured = isObject(model) && Object.hasOwn(model, "reasoningEfforts");
+  const automatic = configured ? void 0 : automaticModel([], "", profile, model);
+  const efforts = configured ? model.reasoningEfforts : automatic?.efforts;
+  const available = levelsFromEfforts(efforts);
+  return { available, selected: [...available], efforts, automatic };
+}
+function strengthOps(route, profile, index, selected, preferred = "medium") {
+  if (!Array.isArray(profile.models) || !Number.isInteger(index) || index < 0 || index >= profile.models.length) throw new Error("\u6A21\u578B\u5DF2\u53D8\u5316\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002");
+  const target = asModel(profile.models[index]);
+  const selection = strengthSelection(profile, target);
+  if (!Array.isArray(selected) || !selected.length) throw new Error("\u8BF7\u81F3\u5C11\u52FE\u9009\u4E00\u4E2A\u5F3A\u5EA6\u3002");
+  if (new Set(selected).size !== selected.length || selected.some((level) => !selection.available.includes(level))) throw new Error("\u6240\u9009\u5F3A\u5EA6\u4E0D\u53EF\u7528\uFF0C\u8BF7\u5237\u65B0\u6216\u91CD\u65B0\u9009\u62E9\u80FD\u529B\u6A21\u677F\u3002");
+  const efforts = selected.every((level) => level === "off") ? false : Object.fromEntries(LEVELS.filter((level) => selected.includes(level)).map((level) => [level, selection.efforts[level]]));
+  if (selection.automatic) return capabilityOps(route, profile, index, { ...selection.automatic, efforts }, preferred);
+  const next = { ...profile, models: [...profile.models] };
+  next.models[index] = { ...target, reasoningEfforts: efforts };
+  const ops = [{ op: "set", path: ["providers", route, "models", String(index)], value: next.models[index] }];
+  repairDefault(ops, route, profile, next, preferred);
+  return ops;
+}
+function upstreamOps(route, profile, index, advertised, selected, preferred = "medium") {
+  if (advertised?.status !== "ready") throw new Error("\u8BF7\u5148\u8BFB\u53D6\u4E0A\u6E38\u516C\u5E03\u7684\u63A8\u7406\u6863\u4F4D\u3002");
+  const available = levelsFromEfforts(advertised.efforts);
+  if (!Array.isArray(selected) || !selected.length || new Set(selected).size !== selected.length || selected.some((level) => !available.includes(level))) throw new Error("\u8BF7\u9009\u62E9\u4E0A\u6E38\u5B9E\u9645\u516C\u5E03\u7684\u81F3\u5C11\u4E00\u4E2A\u6863\u4F4D\u3002");
+  const efforts = selected.every((level) => level === "off") ? false : Object.fromEntries(LEVELS.filter((level) => selected.includes(level)).map((level) => [level, advertised.efforts[level]]));
+  return capabilityOps(route, profile, index, { efforts, compat: advertised.compat, api: profile.api }, preferred);
+}
+function upstreamRemoteContribution() {
+  const string = { mode: "strict", typeSymbol: "string", create: () => ({ parse(value) {
+    if (typeof value !== "string" || !value || value.length > 512) throw new Error("\u65E0\u6548\u7684\u6A21\u578B\u5730\u5740\u3002");
+    return value;
+  } }) };
+  const integer = { mode: "strict", typeSymbol: "number", create: () => ({ parse(value) {
+    if (!Number.isSafeInteger(value) || value < 0) throw new Error("\u65E0\u6548\u7684\u914D\u7F6E\u7248\u672C\u3002");
+    return value;
+  } }) };
+  return { package: "dsh-auto-reasoning", descriptors: [{
+    id: "dsh-auto-reasoning#autoReasoningUpstream/read",
+    service: "autoReasoningUpstream",
+    namespace: "autoReasoningUpstream",
+    method: "read",
+    invocation: { kind: "direct" },
+    parameters: ["ns", "route", "modelId", "revision"].map((name) => ({ name, wire: name, source: "json", codec: name === "revision" ? integer : string })),
+    result: { mode: "strict", typeSymbol: "UpstreamReasoning", create: () => ({ parse(value) {
+      if (!isObject(value) || !["ready", "unavailable"].includes(value.status)) throw new Error("\u65E0\u6548\u7684\u4E0A\u6E38\u80FD\u529B\u54CD\u5E94\u3002");
+      if (value.status === "ready" && !levelsFromEfforts(value.efforts).length) throw new Error("\u65E0\u6548\u7684\u4E0A\u6E38\u6863\u4F4D\u3002");
+      return value;
+    } }) }
+  }] };
+}
+function repairDefault(ops, route, profile, next, preferred) {
+  const common = commonLevels([], route, next);
+  if (!profile.reasoning || !common.includes(profile.reasoning)) {
+    const effort = chooseDefault(preferred, common);
+    if (effort !== void 0) ops.push({ op: "set", path: ["providers", route, "reasoning"], value: effort });
+    else if (profile.reasoning !== void 0) ops.push({ op: "unset", path: ["providers", route, "reasoning"] });
+  }
+}
+function capabilityOps(route, profile, index, preset, preferred) {
+  if (!Array.isArray(profile.models) || !Number.isInteger(index) || index < 0 || index >= profile.models.length) throw new Error("\u6A21\u578B\u5DF2\u53D8\u5316\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002");
+  const target = asModel(profile.models[index]);
+  if (!isObject(target) || typeof target.id !== "string") throw new Error("\u6A21\u578B\u914D\u7F6E\u65E0\u6548\u3002");
+  const ops = [];
+  const next = { ...profile, models: [...profile.models] };
+  const inherited = Object.fromEntries(REASONING_COMPAT_KEYS.filter((key) => profile.compat?.[key] !== void 0).map((key) => [key, profile.compat[key]]));
+  for (const key of Object.keys(inherited)) ops.push({ op: "unset", path: ["providers", route, "compat", key] });
+  for (const [position, entry] of profile.models.entries()) {
+    const model = asModel(entry);
+    if (!isObject(model)) throw new Error("\u6A21\u578B\u914D\u7F6E\u65E0\u6548\u3002");
+    if (position !== index && !Object.keys(inherited).length) continue;
+    const compat = { ...inherited, ...model.compat };
+    if (position === index) {
+      for (const key of REASONING_COMPAT_KEYS) delete compat[key];
+      Object.assign(compat, structuredClone(preset.compat ?? {}));
+    }
+    const normalized = { ...model, ...position === index ? { reasoningEfforts: structuredClone(preset.efforts) } : {} };
+    if (Object.keys(compat).length) normalized.compat = compat;
+    else delete normalized.compat;
+    next.models[position] = normalized;
+    ops.push({ op: "set", path: ["providers", route, "models", String(position)], value: normalized });
+  }
+  if (!profile.api && preset.api) {
+    next.api = preset.api;
+    ops.push({ op: "set", path: ["providers", route, "api"], value: preset.api });
+  }
+  repairDefault(ops, route, profile, next, preferred);
+  return ops;
+}
+function levelsFromEfforts(efforts) {
+  if (efforts === false) return ["off"];
+  if (!efforts || typeof efforts !== "object") return [];
+  return LEVELS.filter((level) => Object.hasOwn(efforts, level));
+}
+function catalogEfforts(model) {
+  if (!model?.reasoning) return false;
+  const efforts = {};
+  for (const level of LEVELS) {
+    const wire = model.thinkingLevelMap?.[level];
+    if (wire === null || (level === "xhigh" || level === "max") && wire === void 0) continue;
+    const fallback = level === "minimal" && model.api === "anthropic-messages" && model.compat?.forceAdaptiveThinking ? "low" : level;
+    efforts[level] = wire ?? (level === "off" ? null : fallback);
+  }
+  return efforts;
+}
+function canonicalProvider(id) {
+  if (typeof id !== "string") return void 0;
+  const bare = modelIdentity(id);
+  if (/^(gpt-|o[1-9](?:-|$)|chatgpt-)/.test(bare)) return "openai";
+  if (/^deepseek-/.test(bare)) return "deepseek";
+  if (/^claude-/.test(bare)) return "anthropic";
+  if (/^gemini-/.test(bare)) return "google";
+  if (/^qwen/.test(bare)) return "alibaba";
+  if (/^glm-/.test(bare)) return "zai";
+  if (/^kimi-/.test(bare)) return "moonshot";
+  return void 0;
+}
+function findCatalogModel(catalog, route, profile, entry) {
+  const id = typeof entry === "string" ? entry : entry?.id;
+  if (typeof id !== "string") return void 0;
+  const api = profile.api;
+  const bare = modelIdentity(id);
+  const preferred = canonicalProvider(id);
+  const candidates = catalog.filter((m) => m.id.toLowerCase() === id.toLowerCase() || preferred && m.provider === preferred && m.id.toLowerCase() === bare);
+  const compatible = candidates.filter((m) => !api || m.api === api || preferred === "openai" && api === "openai-completions" && m.api === "openai-responses");
+  return compatible.find((m) => m.provider === route && m.id === id) ?? compatible.find((m) => m.provider === preferred) ?? (compatible.length === 1 ? compatible[0] : void 0);
+}
+function automaticModel(catalog, route, profile, entry) {
+  const model = asModel(entry);
+  if (!isObject(model) || typeof model.id !== "string") return void 0;
+  const source = findCatalogModel(catalog, route, profile, model);
+  const rule = modelRule(profile, model);
+  if (Object.hasOwn(model, "reasoningEfforts")) return { source: "configured", label: model.reasoningEfforts === false ? "\u5DF2\u5173\u95ED\u63A8\u7406\uFF0C\u81EA\u52A8\u914D\u7F6E\u4F1A\u4FDD\u7559" : "\u5DF2\u6709\u80FD\u529B\u914D\u7F6E\uFF0C\u81EA\u52A8\u914D\u7F6E\u4F1A\u4FDD\u7559", api: profile.api ?? source?.api ?? rule?.api, efforts: model.reasoningEfforts };
+  if (source) {
+    const api = profile.api ?? source.api;
+    const fromCatalog = { source: "catalog", label: "\u5185\u7F6E\u6A21\u578B\u76EE\u5F55\uFF1A" + source.id, api, efforts: catalogEfforts(source), compat: reasoningCompat(source, api) };
+    const endpoint = endpointKind(profile);
+    const wireOverride = ["openrouter", "together", "qwen"].includes(endpoint) || endpoint === "local" && rule?.family === "qwen";
+    const knownModelWithoutEfforts = rule && rule.api === api && !rule.inferred && !source.thinkingLevelMap && ["openai", "anthropic", "google"].includes(rule.family);
+    const chatWireOverride = api === "openai-completions" && (wireOverride || !source.thinkingLevelMap && !fromCatalog.compat?.thinkingFormat);
+    if (source.reasoning && rule && (knownModelWithoutEfforts || chatWireOverride)) return { ...rule, source: "rule", label: "\u6A21\u578B\u89C4\u5219\uFF1A" + rule.label };
+    return fromCatalog;
+  }
+  return rule ? { ...rule, source: "rule", label: (rule.inferred ? "\u7CFB\u5217\u5339\u914D\uFF1A" : "\u6A21\u578B\u89C4\u5219\uFF1A") + rule.label } : void 0;
+}
+function capabilities(catalog, route, profile, entry) {
+  if (isObject(entry) && Object.hasOwn(entry, "reasoningEfforts")) return entry.reasoningEfforts;
+  const model = findCatalogModel(catalog, route, profile, entry);
+  return model ? catalogEfforts(model) : void 0;
+}
+function commonLevels(catalog, route, profile) {
+  const models = profile.models?.length ? profile.models : catalog.filter((m) => m.provider === route).map((model) => ({ ...model, ...profile.modelOverrides?.[model.id] }));
+  if (!models.length) return [];
+  return models.reduce((common, entry) => {
+    const offered = levelsFromEfforts(capabilities(catalog, route, profile, entry));
+    return common.filter((level) => offered.includes(level));
+  }, LEVELS);
+}
+function chooseDefault(preferred, supported) {
+  if (preferred === "provider" || !LEVELS.includes(preferred) || !supported.length) return void 0;
+  if (supported.includes(preferred)) return preferred;
+  if (preferred === "off") return void 0;
+  return supported.filter((level) => level !== "off").sort((a, b) => Math.abs(LEVELS.indexOf(a) - LEVELS.indexOf(preferred)) - Math.abs(LEVELS.indexOf(b) - LEVELS.indexOf(preferred)) || LEVELS.indexOf(b) - LEVELS.indexOf(a))[0];
+}
+function reasoningCompat(source, api) {
+  if (source.provider === "openai" && api === "openai-completions") return { thinkingFormat: "openai", supportsReasoningEffort: true };
+  const keys = api === "anthropic-messages" ? ["forceAdaptiveThinking"] : api === "openai-completions" ? REASONING_COMPAT_KEYS.filter((key) => key !== "forceAdaptiveThinking") : [];
+  return Object.fromEntries(keys.filter((key) => source.compat?.[key] !== void 0).map((key) => [key, source.compat[key]]));
+}
+function assembleProviders(providers, catalog, preferred = "medium") {
+  const changes = [];
+  for (const [route, profile] of Object.entries(providers ?? {})) {
+    if (!profile || typeof profile !== "object") continue;
+    const desired = typeof preferred === "function" ? preferred(route) : preferred;
+    let changed = false;
+    const next = { ...profile };
+    if (Array.isArray(profile.models) && profile.models.length) {
+      if (!profile.api) {
+        const policies = profile.models.map((entry) => automaticModel(catalog, route, profile, entry));
+        const apis = new Set(policies.map((policy) => policy?.api));
+        if (apis.size === 1 && ["openai-completions", "openai-responses", "anthropic-messages"].includes(policies[0]?.api)) {
+          next.api = policies[0].api;
+          changed = true;
+        } else if (!catalog.some((model) => model.provider === route)) continue;
+      }
+      next.models = profile.models.map((entry) => {
+        const model = typeof entry === "string" ? { id: entry } : entry;
+        if (!model || typeof model !== "object" || Object.hasOwn(model, "reasoningEfforts")) return entry;
+        const source = automaticModel(catalog, route, next, model);
+        if (!source || source.source === "configured") return entry;
+        const compat = Object.fromEntries(Object.entries(source.compat ?? {}).filter(([key]) => profile.compat?.[key] === void 0 && model.compat?.[key] === void 0));
+        changed = true;
+        return { ...model, reasoningEfforts: structuredClone(source.efforts), ...Object.keys(compat).length ? { compat: { ...compat, ...model.compat } } : {} };
+      });
+    }
+    if (profile.reasoning === void 0 && desired !== "provider") {
+      const effort = chooseDefault(desired, commonLevels(catalog, route, next));
+      if (effort !== void 0 && effort !== "off") {
+        next.reasoning = effort;
+        changed = true;
+      } else if (effort === "off" && desired === "off") {
+        next.reasoning = effort;
+        changed = true;
+      }
+    }
+    if (changed) changes.push({ route, profile: next });
+  }
+  return changes;
+}
+function automaticOps(route, profile, preferred = "medium", catalog = []) {
+  if (!isObject(profile)) return [];
+  const [change] = assembleProviders({ [route]: profile }, catalog, preferred);
+  if (!change) return [];
+  const ops = [];
+  for (const key of ["api", "models", "reasoning"]) {
+    if (!sameValue(change.profile[key], profile[key]) && change.profile[key] !== void 0) ops.push({ op: "set", path: ["providers", route, key], value: change.profile[key] });
+  }
+  return ops;
+}
+function mergeConfig(base, patch) {
+  const plain = (value) => value && typeof value === "object" && !Array.isArray(value);
+  if (!plain(base) || !plain(patch)) return structuredClone(patch);
+  const out = { ...base };
+  for (const [key, value] of Object.entries(patch)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+    out[key] = plain(out[key]) && plain(value) ? mergeConfig(out[key], value) : structuredClone(value);
+  }
+  return out;
+}
 
 // src/shared/i18n.ts
 var MESSAGES = {
@@ -64,7 +1355,13 @@ var MESSAGES = {
     "astra.dragToDisable": "\u5411\u5DE6\u62D6\u51FA \u221E \u5373\u53EF\u5173\u95ED\u6301\u7EED\u6A21\u5F0F",
     "astra.budgetSubtitle": "\u6301\u7EED\u9884\u7B97 {budget} \xB7 \u6700\u591A {turns} \u8F6E",
     "astra.selectModel": "\u5207\u6362\u6A21\u578B",
+    "astra.searchModels": "\u641C\u7D22\u6A21\u578B\u2026",
     "astra.noModels": "\u6682\u65E0\u53EF\u5207\u6362\u6A21\u578B",
+    "astra.noMatchingModels": "\u6CA1\u6709\u5339\u914D\u7684\u6A21\u578B",
+    "astra.loadingModels": "\u6B63\u5728\u52A0\u8F7D\u6A21\u578B\u2026",
+    "astra.chooseModel": "\u9009\u62E9\u6A21\u578B",
+    "astra.effortPillAria": "\u63A8\u7406\u5F3A\u5EA6\u4E0E\u6301\u7EED\u6A21\u5F0F\uFF0C\u5F53\u524D {label}",
+    "astra.modelTriggerAria": "\u5207\u6362\u6A21\u578B\uFF0C\u5F53\u524D {model}",
     "astra.tuneTooltip": "\u8C03\u6574\u6301\u7EED\u6A21\u5F0F\u9884\u7B97\u3001\u8F6E\u6B21\u4E0E\u81EA\u68C0\u8BBE\u7F6E",
     "astra.resetTooltip": "\u6062\u590D\u9ED8\u8BA4\u9884\u7B97",
     "astra.extendTooltip": "\u5EF6\u957F 30 \u5206\u949F\u9884\u7B97",
@@ -156,7 +1453,13 @@ var MESSAGES = {
     "astra.dragToDisable": "Drag left out of \u221E to turn off",
     "astra.budgetSubtitle": "Budget {budget} \xB7 up to {turns} turns",
     "astra.selectModel": "Switch Model",
+    "astra.searchModels": "Search models\u2026",
     "astra.noModels": "No selectable models",
+    "astra.noMatchingModels": "No matching models",
+    "astra.loadingModels": "Loading models\u2026",
+    "astra.chooseModel": "Select model",
+    "astra.effortPillAria": "Reasoning effort & Persistent Mode, current {label}",
+    "astra.modelTriggerAria": "Switch model, current {model}",
     "astra.tuneTooltip": "Configure time budget, max turns & self-audit",
     "astra.resetTooltip": "Reset default budget",
     "astra.extendTooltip": "Extend budget by +30m",
@@ -234,8 +1537,13 @@ function translate(locale, key, params) {
   );
 }
 
-// src/client/components/PersistentSettingsSection.tsx
-var import_react2 = require("react");
+// src/client/components/AstraModelEffortSeat.tsx
+var import_react4 = require("react");
+var import_react_dom2 = require("react-dom");
+
+// src/client/components/PersistentTogglePill.tsx
+var import_react3 = require("react");
+var import_react_dom = require("react-dom");
 
 // src/shared/duration.ts
 var DURATION_PRESETS_MINUTES = [30, 60, 120, 360, 720, 1440];
@@ -265,9 +1573,6 @@ function formatPresetMinutes(minutes) {
   return `${minutes}m`;
 }
 
-// src/client/store.ts
-var import_react = require("react");
-
 // src/shared/types.ts
 var DEFAULT_PERSISTENT_CONFIG = {
   defaultDurationMinutes: 60,
@@ -292,6 +1597,7 @@ function isTerminalPersistentStatus(status) {
 }
 
 // src/client/store.ts
+var import_react = require("react");
 function makeInactive(sessionId, config) {
   return {
     sessionId,
@@ -648,563 +1954,9 @@ function noopSubscribe() {
   };
 }
 
-// src/client/components/PersistentSettingsSection.tsx
-var import_jsx_runtime = require("react/jsx-runtime");
-function PersistentSettingsSection({ store, locale }) {
-  const remoteConfig = usePersistentConfig(store);
-  const activeSessions = useActivePersistentSessions(store);
-  const [draft, setDraft] = (0, import_react2.useState)(remoteConfig);
-  const [saving, setSaving] = (0, import_react2.useState)(false);
-  const [savedNotice, setSavedNotice] = (0, import_react2.useState)(false);
-  const [error, setError] = (0, import_react2.useState)(null);
-  (0, import_react2.useEffect)(() => {
-    setDraft(remoteConfig);
-  }, [remoteConfig]);
-  const t = (key, params) => translate(locale, key, params);
-  const handleSave = async () => {
-    setSaving(true);
-    setError(null);
-    setSavedNotice(false);
-    try {
-      await store.saveConfig(draft);
-      setSavedNotice(true);
-      setTimeout(() => setSavedNotice(false), 2500);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSaving(false);
-    }
-  };
-  const handleReset = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      await store.saveConfig({ reset: true });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSaving(false);
-    }
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "dsh-pm-settings", "data-persistent-settings": true, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { style: { margin: "0 0 4px", fontSize: 18 }, children: [
-        "\u221E ",
-        t("settings.title")
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { style: { margin: 0, opacity: 0.72, fontSize: 13 }, children: t("settings.subtitle") })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-pm-settings-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-pm-settings-grid", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-pm-label", children: t("settings.defaultDuration") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "input",
-            {
-              className: "dsh-pm-input",
-              type: "number",
-              min: 1,
-              max: 1440,
-              value: draft.defaultDurationMinutes,
-              onChange: (e) => setDraft((d) => ({ ...d, defaultDurationMinutes: Number(e.target.value) || 60 }))
-            }
-          )
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxDuration") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "input",
-            {
-              className: "dsh-pm-input",
-              type: "number",
-              min: 1,
-              max: 1440,
-              value: draft.maxDurationMinutes,
-              onChange: (e) => setDraft((d) => ({ ...d, maxDurationMinutes: Number(e.target.value) || 1440 }))
-            }
-          )
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxTurns") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "input",
-            {
-              className: "dsh-pm-input",
-              type: "number",
-              min: 1,
-              max: 500,
-              value: draft.maxTurns,
-              onChange: (e) => setDraft((d) => ({ ...d, maxTurns: Number(e.target.value) || 40 }))
-            }
-          )
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-pm-label", children: t("settings.wrapUpLeadMinutes") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "input",
-            {
-              className: "dsh-pm-input",
-              type: "number",
-              min: 1,
-              max: 180,
-              value: draft.wrapUpLeadMinutes,
-              onChange: (e) => setDraft((d) => ({ ...d, wrapUpLeadMinutes: Number(e.target.value) || 10 }))
-            }
-          )
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-pm-label", children: t("settings.cooldownMs") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "input",
-            {
-              className: "dsh-pm-input",
-              type: "number",
-              min: 250,
-              max: 6e4,
-              step: 250,
-              value: draft.cooldownMs,
-              onChange: (e) => setDraft((d) => ({ ...d, cooldownMs: Number(e.target.value) || 3e3 }))
-            }
-          )
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxConsecutiveErrors") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "input",
-            {
-              className: "dsh-pm-input",
-              type: "number",
-              min: 1,
-              max: 20,
-              value: draft.maxConsecutiveErrors,
-              onChange: (e) => setDraft((d) => ({ ...d, maxConsecutiveErrors: Number(e.target.value) || 5 }))
-            }
-          )
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxStagnantTurns") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "input",
-            {
-              className: "dsh-pm-input",
-              type: "number",
-              min: 2,
-              max: 20,
-              value: draft.maxStagnantTurns,
-              onChange: (e) => setDraft((d) => ({ ...d, maxStagnantTurns: Number(e.target.value) || 3 }))
-            }
-          )
-        ] })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "dsh-pm-checkbox-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "input",
-          {
-            type: "checkbox",
-            checked: draft.requireSelfAudit,
-            onChange: (e) => setDraft((d) => ({ ...d, requireSelfAudit: e.target.checked }))
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("settings.requireSelfAudit") })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "dsh-pm-checkbox-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "input",
-          {
-            type: "checkbox",
-            checked: draft.resumeOnStartup,
-            onChange: (e) => setDraft((d) => ({ ...d, resumeOnStartup: e.target.checked }))
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("settings.resumeOnStartup") })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "dsh-pm-checkbox-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "input",
-          {
-            type: "checkbox",
-            checked: draft.enableBrowserNotifications,
-            onChange: (e) => {
-              const checked = e.target.checked;
-              setDraft((d) => ({ ...d, enableBrowserNotifications: checked }));
-              if (checked && typeof Notification !== "undefined" && Notification.permission === "default") {
-                void Notification.requestPermission();
-              }
-            }
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("settings.notifications") })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-pm-btn-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "button",
-          {
-            type: "button",
-            className: "dsh-pm-btn dsh-pm-btn--primary",
-            style: { flex: "0 0 auto" },
-            disabled: saving,
-            onClick: () => void handleSave(),
-            children: savedNotice ? t("settings.saved") : t("settings.save")
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "button",
-          {
-            type: "button",
-            className: "dsh-pm-btn",
-            disabled: saving,
-            onClick: () => void handleReset(),
-            children: t("settings.reset")
-          }
-        )
-      ] }),
-      error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "dsh-pm-error", role: "alert", children: error })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-pm-settings-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
-        t("settings.activeSessions"),
-        " (",
-        activeSessions.length,
-        ")"
-      ] }),
-      activeSessions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { opacity: 0.7 }, children: t("settings.noActiveSessions") }) : activeSessions.map((session) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-pm-session-item", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontWeight: 600 }, children: session.goal || session.sessionId }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 12, opacity: 0.75 }, className: "dsh-pm-mono", children: [
-            t(`status.${session.status}`),
-            " \xB7 ",
-            t("dock.turn"),
-            " ",
-            session.turnCount,
-            "/",
-            session.maxTurns,
-            " \xB7 ",
-            formatDurationMs(session.budgetMs, { showSeconds: false })
-          ] })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "button",
-          {
-            type: "button",
-            className: "dsh-pm-btn dsh-pm-btn--sm dsh-pm-btn--danger",
-            onClick: () => void store.stop(session.sessionId, true),
-            children: t("popover.stopBtn")
-          }
-        )
-      ] }, session.sessionId))
-    ] })
-  ] });
-}
-
-// src/client/components/PersistentStatusDock.tsx
-var import_react3 = require("react");
-var import_jsx_runtime2 = require("react/jsx-runtime");
-function PersistentStatusDock({
-  sessionId,
-  store,
-  locale,
-  onSelectOption
-}) {
-  const state = usePersistentSession(store, sessionId);
-  const isTicking = state.status === "running" || state.status === "recovering";
-  const now = useLiveNow(store, isTicking);
-  const [expanded, setExpanded] = (0, import_react3.useState)(false);
-  const [busy, setBusy] = (0, import_react3.useState)(false);
-  const [error, setError] = (0, import_react3.useState)(null);
-  if (state.status === "inactive") return null;
-  const t = (key, params) => translate(locale, key, params);
-  const effectiveNow = state.pausedAt ?? now;
-  const remainingMs = state.deadlineAt !== void 0 ? Math.max(0, state.deadlineAt - effectiveNow) : state.budgetMs;
-  const elapsedMs = state.startedAt !== void 0 ? Math.max(0, effectiveNow - state.startedAt - state.totalPausedMs) : 0;
-  const progressPct = state.budgetMs > 0 ? Math.min(100, Math.max(0, Math.round((state.budgetMs - remainingMs) / state.budgetMs * 100))) : 0;
-  const isTerminal = isTerminalPersistentStatus(state.status);
-  const isWarn = state.status === "paused_need_input" || state.status === "recovering" || state.status === "stopped_budget" || state.status === "running" && state.phase === "wrapping_up";
-  const isDone = state.status === "completed";
-  const isError = state.status === "stopped_circuit_breaker";
-  const dockClass = [
-    "dsh-pm-dock",
-    isError ? "dsh-pm-dock--error" : isDone ? "dsh-pm-dock--done" : isWarn ? "dsh-pm-dock--warn" : ""
-  ].filter(Boolean).join(" ");
-  const badgeClass = [
-    "dsh-pm-badge",
-    isError ? "dsh-pm-badge--error" : isDone ? "dsh-pm-badge--done" : isWarn ? "dsh-pm-badge--warn" : ""
-  ].filter(Boolean).join(" ");
-  const latestCheckpoint = state.checkpoints.at(-1);
-  const runAction = async (fn) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const handleOptionClick = (option) => {
-    if (onSelectOption) {
-      onSelectOption(option);
-    } else {
-      void runAction(() => store.steer(sessionId, option));
-    }
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: dockClass, "data-persistent-dock": true, "data-status": state.status, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-pm-dock-row", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: badgeClass, children: [
-        isTicking && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-pm-dot dsh-pm-dot--pulse", "aria-hidden": true }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { "aria-hidden": true, children: "\u221E" }),
-        t(`status.${state.status}`)
-      ] }),
-      state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-pm-phase-chip", children: t(`phase.${state.phase}`) }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "dsh-pm-dock-meta dsh-pm-mono", children: [
-        state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { children: [
-            t("dock.remaining"),
-            ": ",
-            formatDurationMs(remainingMs)
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\xB7" }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { children: [
-            t("dock.turn"),
-            " ",
-            state.turnCount,
-            "/",
-            state.maxTurns
-          ] })
-        ] }),
-        state.status === "armed" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { children: [
-          formatDurationMs(state.budgetMs, { showSeconds: false }),
-          " \xB7 ",
-          state.maxTurns,
-          " turns"
-        ] })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-pm-dock-summary", title: latestCheckpoint?.summary ?? state.goal, children: latestCheckpoint ? latestCheckpoint.summary : state.finalReport?.summary ?? state.stopReason ?? (state.goal || t("dock.noGoalYet")) }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-pm-dock-actions", children: [
-        state.status === "armed" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-          "button",
-          {
-            type: "button",
-            className: "dsh-pm-btn dsh-pm-btn--sm dsh-pm-btn--danger",
-            disabled: busy,
-            onClick: () => void runAction(() => store.dismiss(sessionId)),
-            children: t("popover.disarmBtn")
-          }
-        ),
-        (state.status === "running" || state.status === "recovering") && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-            "button",
-            {
-              type: "button",
-              className: "dsh-pm-btn dsh-pm-btn--sm",
-              disabled: busy,
-              onClick: () => void runAction(() => store.pause(sessionId, false)),
-              children: t("popover.pauseBtn")
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-            "button",
-            {
-              type: "button",
-              className: "dsh-pm-btn dsh-pm-btn--sm",
-              disabled: busy,
-              onClick: () => void runAction(() => store.extend(sessionId, { addMinutes: 30 })),
-              children: t("popover.extend30")
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-            "button",
-            {
-              type: "button",
-              className: "dsh-pm-btn dsh-pm-btn--sm dsh-pm-btn--danger",
-              disabled: busy,
-              onClick: () => void runAction(() => store.stop(sessionId, true)),
-              children: t("popover.stopBtn")
-            }
-          )
-        ] }),
-        (state.status === "paused_user" || state.status === "paused_need_input") && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-            "button",
-            {
-              type: "button",
-              className: "dsh-pm-btn dsh-pm-btn--sm dsh-pm-btn--primary",
-              disabled: busy,
-              onClick: () => void runAction(() => store.resume(sessionId, true)),
-              children: t("popover.resumeBtn")
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-            "button",
-            {
-              type: "button",
-              className: "dsh-pm-btn dsh-pm-btn--sm",
-              disabled: busy,
-              onClick: () => void runAction(() => store.extend(sessionId, { addMinutes: 30 })),
-              children: t("popover.extend30")
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-            "button",
-            {
-              type: "button",
-              className: "dsh-pm-btn dsh-pm-btn--sm dsh-pm-btn--danger",
-              disabled: busy,
-              onClick: () => void runAction(() => store.stop(sessionId, false)),
-              children: t("popover.stopBtn")
-            }
-          )
-        ] }),
-        state.status === "stopped_budget" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
-          "button",
-          {
-            type: "button",
-            className: "dsh-pm-btn dsh-pm-btn--sm",
-            disabled: busy,
-            onClick: () => void runAction(async () => {
-              await store.extend(sessionId, { addMinutes: 30, addTurns: 10 });
-              await store.resume(sessionId, true);
-            }),
-            children: [
-              t("popover.extend30"),
-              " & ",
-              t("popover.resumeBtn")
-            ]
-          }
-        ),
-        state.status === "stopped_circuit_breaker" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-          "button",
-          {
-            type: "button",
-            className: "dsh-pm-btn dsh-pm-btn--sm",
-            disabled: busy,
-            onClick: () => void runAction(() => store.resume(sessionId, true)),
-            children: t("popover.resumeBtn")
-          }
-        ),
-        state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-          "button",
-          {
-            type: "button",
-            className: "dsh-pm-btn dsh-pm-btn--sm",
-            onClick: () => setExpanded((v) => !v),
-            children: expanded ? t("dock.collapse") : t("dock.details")
-          }
-        ),
-        isTerminal && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-          "button",
-          {
-            type: "button",
-            className: "dsh-pm-btn dsh-pm-btn--sm",
-            disabled: busy,
-            onClick: () => void runAction(() => store.dismiss(sessionId)),
-            children: t("dock.dismiss")
-          }
-        )
-      ] })
-    ] }),
-    state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-pm-progress", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-pm-progress-fill", style: { width: `${progressPct}%` } }) }),
-    state.restartedOnHostBoot && state.status === "paused_user" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-pm-callout", role: "status", children: t("dock.restartedNotice") }),
-    state.status === "recovering" && state.recovery && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-pm-callout", role: "status", children: t("dock.recoveringMsg", {
-      reason: state.recovery.reason,
-      delay: formatDurationMs(Math.max(0, state.recovery.nextRetryAt - now)),
-      attempt: state.recovery.attempt,
-      max: state.recovery.maxAttempts
-    }) }),
-    state.status === "paused_need_input" && state.pendingInput && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-pm-callout", role: "alert", "data-persistent-need-input": true, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-pm-callout-title", children: t("dock.needInputTitle") }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { children: state.pendingInput.question }),
-      state.pendingInput.context && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { opacity: 0.8, marginTop: 4 }, children: state.pendingInput.context }),
-      state.pendingInput.options && state.pendingInput.options.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-pm-options", children: state.pendingInput.options.map((opt) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-        "button",
-        {
-          type: "button",
-          className: "dsh-pm-option-chip",
-          onClick: () => handleOptionClick(opt),
-          children: opt
-        },
-        opt
-      )) })
-    ] }),
-    error && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { className: "dsh-pm-error", role: "alert", children: error }),
-    expanded && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-pm-drawer", "data-persistent-drawer": true, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("strong", { children: [
-          t("dock.goalLabel"),
-          ":"
-        ] }),
-        " ",
-        state.goal || t("dock.noGoalYet"),
-        state.startedAt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "dsh-pm-mono", style: { marginLeft: 8, opacity: 0.75 }, children: [
-          "(",
-          t("dock.elapsed"),
-          ": ",
-          formatDurationMs(elapsedMs),
-          ")"
-        ] })
-      ] }),
-      state.steeringHistory.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("strong", { children: [
-          t("dock.steeringTitle"),
-          " (",
-          state.steeringHistory.length,
-          "):"
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.steeringHistory.map((item) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("li", { children: item.text }, item.id)) })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("strong", { children: [
-          t("dock.checkpointsTitle"),
-          " (",
-          state.checkpoints.length,
-          "):"
-        ] }),
-        state.checkpoints.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { marginLeft: 6, opacity: 0.7 }, children: t("dock.noCheckpoints") }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.checkpoints.map((cp) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("li", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("strong", { children: [
-            "[Turn ",
-            cp.turn,
-            " \xB7 ",
-            cp.verificationStatus,
-            "]"
-          ] }),
-          " ",
-          cp.summary
-        ] }, cp.id)) })
-      ] }),
-      state.finalReport && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("strong", { children: [
-          t("dock.verifiedTitle"),
-          " (",
-          state.finalReport.verifiedCriteria.length,
-          "):"
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.finalReport.verifiedCriteria.map((vc, idx) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("li", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("strong", { children: [
-            vc.criterion,
-            ":"
-          ] }),
-          " ",
-          vc.evidence
-        ] }, idx)) }),
-        state.finalReport.remainingCaveats.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { marginTop: 6 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("strong", { children: [
-            t("dock.caveatsTitle"),
-            ":"
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.finalReport.remainingCaveats.map((c, idx) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("li", { children: c }, idx)) })
-        ] })
-      ] })
-    ] })
-  ] });
-}
-
-// src/client/components/PersistentTogglePill.tsx
-var import_react5 = require("react");
-var import_react_dom = require("react-dom");
-
 // src/client/components/AstraCosmicSlider.tsx
-var import_react4 = require("react");
-var import_jsx_runtime3 = require("react/jsx-runtime");
+var import_react2 = require("react");
+var import_jsx_runtime = require("react/jsx-runtime");
 var TOTAL_WIDTH = 280;
 var TRACK_WIDTH = 224;
 var ROW_HEIGHT = 44;
@@ -1264,23 +2016,23 @@ function AstraCosmicSlider({
   onDisengagePersistent,
   onVisualChange
 }) {
-  const reactId = (0, import_react4.useId)();
-  const gooFilterId = (0, import_react4.useMemo)(
+  const reactId = (0, import_react2.useId)();
+  const gooFilterId = (0, import_react2.useMemo)(
     () => `dsh-pm-goo-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`,
     [reactId]
   );
   const safeIndex = Math.max(0, Math.min(Math.max(0, stops.length - 1), selectedIndex));
   const restingX = persistentActive ? ORB_CENTER_X : stopXAt(safeIndex, stops.length);
-  const [dragX, setDragX] = (0, import_react4.useState)(null);
-  const [holdProgress, setHoldProgress] = (0, import_react4.useState)(0);
-  const [justLatched, setJustLatched] = (0, import_react4.useState)(false);
-  const rootRef = (0, import_react4.useRef)(null);
-  const canvasRef = (0, import_react4.useRef)(null);
-  const starsRef = (0, import_react4.useRef)(null);
-  const dragMetaRef = (0, import_react4.useRef)(null);
-  const holdStartRef = (0, import_react4.useRef)(null);
-  const holdRafRef = (0, import_react4.useRef)(null);
-  const cancelHoldTimer = (0, import_react4.useCallback)(() => {
+  const [dragX, setDragX] = (0, import_react2.useState)(null);
+  const [holdProgress, setHoldProgress] = (0, import_react2.useState)(0);
+  const [justLatched, setJustLatched] = (0, import_react2.useState)(false);
+  const rootRef = (0, import_react2.useRef)(null);
+  const canvasRef = (0, import_react2.useRef)(null);
+  const starsRef = (0, import_react2.useRef)(null);
+  const dragMetaRef = (0, import_react2.useRef)(null);
+  const holdStartRef = (0, import_react2.useRef)(null);
+  const holdRafRef = (0, import_react2.useRef)(null);
+  const cancelHoldTimer = (0, import_react2.useCallback)(() => {
     holdStartRef.current = null;
     if (holdRafRef.current !== null && typeof cancelAnimationFrame === "function") {
       cancelAnimationFrame(holdRafRef.current);
@@ -1288,8 +2040,8 @@ function AstraCosmicSlider({
     }
     setHoldProgress(0);
   }, []);
-  (0, import_react4.useEffect)(() => () => cancelHoldTimer(), [cancelHoldTimer]);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react2.useEffect)(() => () => cancelHoldTimer(), [cancelHoldTimer]);
+  (0, import_react2.useEffect)(() => {
     if (!justLatched) return;
     const t = setTimeout(() => setJustLatched(false), 450);
     return () => clearTimeout(t);
@@ -1309,11 +2061,11 @@ function AstraCosmicSlider({
     }
     return "normal";
   })();
-  const previewIndex = (0, import_react4.useMemo)(() => {
+  const previewIndex = (0, import_react2.useMemo)(() => {
     if (!isDragging) return safeIndex;
     return nearestStopIndex(Math.min(currentX, STOP_MAX_X), stops.length);
   }, [isDragging, currentX, safeIndex, stops.length]);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     onVisualChange?.({ phase, previewIndex, holdProgress });
   }, [phase, previewIndex, holdProgress, onVisualChange]);
   const cosmicStrength = (() => {
@@ -1321,7 +2073,7 @@ function AstraCosmicSlider({
     if (currentX <= STOP_MAX_X - 4) return 0;
     return Math.max(0, Math.min(1, (currentX - (STOP_MAX_X - 4)) / (HOLD_THRESHOLD_X - (STOP_MAX_X - 4))));
   })();
-  (0, import_react4.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     if (phase !== "holding" || persistentActive || disabled) {
       if (holdStartRef.current !== null) cancelHoldTimer();
       return;
@@ -1353,7 +2105,7 @@ function AstraCosmicSlider({
       holdRafRef.current = requestAnimationFrame(tick);
     }
   }, [phase, persistentActive, disabled, cancelHoldTimer, onEngagePersistent]);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     const canvas = canvasRef.current;
     if (!canvas || cosmicStrength <= 0.01) return;
     if (typeof window === "undefined" || typeof requestAnimationFrame !== "function") return;
@@ -1523,7 +2275,7 @@ function AstraCosmicSlider({
   const ringOffset = ringCircumference * (1 - holdProgress);
   const bridgeProximity = Math.max(0, Math.min(1, 1 - Math.abs(currentX - 230) / 34));
   const thumbRadius = phase === "persistent" && !isDragging ? ORB_RADIUS - 1 : THUMB_RADIUS;
-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
     "div",
     {
       ref: rootRef,
@@ -1543,8 +2295,8 @@ function AstraCosmicSlider({
       onPointerCancel: finishDrag,
       onKeyDown: handleSliderKeyDown,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-track", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-astra-track", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             "div",
             {
               className: `dsh-astra-blue-fill${!isDragging ? " dsh-astra-smooth" : ""}`,
@@ -1554,14 +2306,14 @@ function AstraCosmicSlider({
               }
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             "div",
             {
               className: `dsh-astra-cosmic-fill${phase === "persistent" ? " dsh-astra-cosmic-fill--latched" : ""}`,
               style: { opacity: cosmicStrength }
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             "canvas",
             {
               ref: canvasRef,
@@ -1572,10 +2324,10 @@ function AstraCosmicSlider({
               "aria-hidden": true
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-dots", style: { opacity: Math.max(0, 1 - cosmicStrength * 1.4) }, children: stops.map((stop, idx) => {
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dsh-astra-dots", style: { opacity: Math.max(0, 1 - cosmicStrength * 1.4) }, children: stops.map((stop, idx) => {
             const cx = stopXAt(idx, stops.length);
             const filled = cx <= currentX + 2;
-            return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
               "span",
               {
                 className: `dsh-astra-dot${filled ? " dsh-astra-dot--filled" : ""}`,
@@ -1587,16 +2339,23 @@ function AstraCosmicSlider({
             );
           }) })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "div",
+          {
+            className: `dsh-astra-orb-well${isOrbViolet ? " dsh-astra-orb-well--violet" : ""}`,
+            "aria-hidden": true
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
           "svg",
           {
             className: "dsh-astra-goo-svg",
             viewBox: `0 0 ${TOTAL_WIDTH} ${ROW_HEIGHT}`,
             "aria-hidden": true,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("defs", { children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("filter", { id: gooFilterId, x: "-20%", y: "-50%", width: "140%", height: "200%", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("feGaussianBlur", { in: "SourceGraphic", stdDeviation: "6.2", result: "blur" }),
-                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("defs", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("filter", { id: gooFilterId, x: "-20%", y: "-50%", width: "140%", height: "200%", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("feGaussianBlur", { in: "SourceGraphic", stdDeviation: "6.2", result: "blur" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
                   "feColorMatrix",
                   {
                     in: "blur",
@@ -1605,11 +2364,11 @@ function AstraCosmicSlider({
                     result: "goo"
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("feComposite", { in: "SourceGraphic", in2: "goo", operator: "atop" })
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("feComposite", { in: "SourceGraphic", in2: "goo", operator: "atop" })
               ] }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("g", { filter: `url(#${gooFilterId})`, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("circle", { cx: ORB_CENTER_X, cy: ROW_HEIGHT / 2, r: ORB_RADIUS, fill: "#ffffff" }),
-                bridgeProximity > 0.05 && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", { filter: `url(#${gooFilterId})`, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", { cx: ORB_CENTER_X, cy: ROW_HEIGHT / 2, r: ORB_RADIUS, fill: "#ffffff" }),
+                bridgeProximity > 0.05 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
                   "ellipse",
                   {
                     cx: (currentX + ORB_CENTER_X) / 2,
@@ -1619,7 +2378,7 @@ function AstraCosmicSlider({
                     fill: "#ffffff"
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
                   "circle",
                   {
                     className: !isDragging ? "dsh-astra-thumb-smooth" : void 0,
@@ -1633,7 +2392,7 @@ function AstraCosmicSlider({
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
           "button",
           {
             type: "button",
@@ -1646,7 +2405,7 @@ function AstraCosmicSlider({
               if (e.detail === 0) handleOrbButtonClick();
             },
             children: [
-              holdProgress > 0.01 && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("svg", { className: "dsh-astra-hold-ring", viewBox: "0 0 44 44", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              holdProgress > 0.01 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { className: "dsh-astra-hold-ring", viewBox: "0 0 44 44", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
                 "circle",
                 {
                   cx: "22",
@@ -1661,7 +2420,7 @@ function AstraCosmicSlider({
                   transform: "rotate(-90 22 22)"
                 }
               ) }),
-              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("svg", { className: "dsh-astra-orb-icon", viewBox: "0 0 24 24", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { className: "dsh-astra-orb-icon", viewBox: "0 0 24 24", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
                 "path",
                 {
                   d: "M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z",
@@ -1680,11 +2439,14 @@ function AstraCosmicSlider({
 }
 
 // src/client/components/PersistentTogglePill.tsx
-var import_jsx_runtime4 = require("react/jsx-runtime");
+var import_jsx_runtime2 = require("react/jsx-runtime");
 var FALLBACK_MODEL_SNAPSHOT = {
   available: false,
   loading: false,
+  status: "idle",
+  error: null,
   current: null,
+  retainedEffort: void 0,
   activeChoice: null,
   choices: []
 };
@@ -1692,14 +2454,18 @@ function PersistentTogglePill({
   sessionId,
   store,
   locale,
-  modelBridge
+  modelBridge,
+  variant = "standalone",
+  disabled = false,
+  open: controlledOpen,
+  onOpenChange
 }) {
   const state = usePersistentSession(store, sessionId);
   const config = usePersistentConfig(store);
   const isRunning = state.status === "running" || state.status === "recovering";
   const now = useLiveNow(store, isRunning);
-  const modelSnap = (0, import_react5.useSyncExternalStore)(
-    (0, import_react5.useCallback)(
+  const modelSnap = (0, import_react3.useSyncExternalStore)(
+    (0, import_react3.useCallback)(
       (listener) => modelBridge ? modelBridge.subscribe(listener) : () => {
       },
       [modelBridge]
@@ -1707,26 +2473,34 @@ function PersistentTogglePill({
     () => modelBridge ? modelBridge.getSnapshot() : FALLBACK_MODEL_SNAPSHOT,
     () => modelBridge ? modelBridge.getSnapshot() : FALLBACK_MODEL_SNAPSHOT
   );
-  const [open, setOpen] = (0, import_react5.useState)(false);
-  const [drawerMode, setDrawerMode] = (0, import_react5.useState)("none");
-  const [durationMinutes, setDurationMinutes] = (0, import_react5.useState)(config.defaultDurationMinutes);
-  const [maxTurns, setMaxTurns] = (0, import_react5.useState)(config.maxTurns);
-  const [requireSelfAudit, setRequireSelfAudit] = (0, import_react5.useState)(config.requireSelfAudit);
-  const [busy, setBusy] = (0, import_react5.useState)(false);
-  const [error, setError] = (0, import_react5.useState)(null);
-  const [coords, setCoords] = (0, import_react5.useState)({ bottom: 64, left: 16 });
-  const [sliderVisual, setSliderVisual] = (0, import_react5.useState)({
+  const [uncontrolledOpen, setUncontrolledOpen] = (0, import_react3.useState)(false);
+  const open = controlledOpen !== void 0 ? controlledOpen : uncontrolledOpen;
+  const setOpen = (0, import_react3.useCallback)((next) => {
+    const resolved = typeof next === "function" ? next(open) : next;
+    if (controlledOpen === void 0) {
+      setUncontrolledOpen(resolved);
+    }
+    onOpenChange?.(resolved);
+  }, [open, controlledOpen, onOpenChange]);
+  const [drawerMode, setDrawerMode] = (0, import_react3.useState)("none");
+  const [durationMinutes, setDurationMinutes] = (0, import_react3.useState)(config.defaultDurationMinutes);
+  const [maxTurns, setMaxTurns] = (0, import_react3.useState)(config.maxTurns);
+  const [requireSelfAudit, setRequireSelfAudit] = (0, import_react3.useState)(config.requireSelfAudit);
+  const [busy, setBusy] = (0, import_react3.useState)(false);
+  const [error, setError] = (0, import_react3.useState)(null);
+  const [coords, setCoords] = (0, import_react3.useState)({ bottom: 64, left: 16 });
+  const [sliderVisual, setSliderVisual] = (0, import_react3.useState)({
     phase: "normal",
     previewIndex: 1,
     holdProgress: 0
   });
-  const triggerRef = (0, import_react5.useRef)(null);
-  const popoverRef = (0, import_react5.useRef)(null);
-  const t = (0, import_react5.useCallback)(
+  const triggerRef = (0, import_react3.useRef)(null);
+  const popoverRef = (0, import_react3.useRef)(null);
+  const t = (0, import_react3.useCallback)(
     (key, params) => translate(locale, key, params),
     [locale]
   );
-  (0, import_react5.useEffect)(() => {
+  (0, import_react3.useEffect)(() => {
     if (!open) {
       setDrawerMode("none");
       return;
@@ -1743,15 +2517,28 @@ function PersistentTogglePill({
     }
     setError(null);
   }, [open, modelBridge, state.status, state.budgetMs, state.maxTurns, state.requireSelfAudit, config]);
-  (0, import_react5.useLayoutEffect)(() => {
+  (0, import_react3.useLayoutEffect)(() => {
     if (!open || !triggerRef.current) return;
-    const rect = triggerRef.current.getBoundingClientRect();
-    const popWidth = 312;
-    const left = Math.max(12, Math.min(window.innerWidth - popWidth - 12, rect.right - popWidth));
-    const bottom = Math.max(12, window.innerHeight - rect.top + 10);
-    setCoords({ bottom, left });
-  }, [open, drawerMode]);
-  (0, import_react5.useEffect)(() => {
+    const syncPosition = () => {
+      const el = triggerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const popWidth = 312;
+      const left = Math.max(12, Math.min(window.innerWidth - popWidth - 12, rect.right - popWidth));
+      const bottom = Math.max(12, window.innerHeight - rect.top + 10);
+      setCoords((prev) => Math.abs(prev.bottom - bottom) < 0.5 && Math.abs(prev.left - left) < 0.5 ? prev : { bottom, left });
+    };
+    syncPosition();
+    const rafId = typeof requestAnimationFrame === "function" ? requestAnimationFrame(syncPosition) : 0;
+    window.addEventListener("resize", syncPosition);
+    window.addEventListener("scroll", syncPosition, true);
+    return () => {
+      if (rafId && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", syncPosition);
+      window.removeEventListener("scroll", syncPosition, true);
+    };
+  }, [open, drawerMode, state.status]);
+  (0, import_react3.useEffect)(() => {
     if (!open) return;
     const onKeyDown = (e) => {
       if (e.key === "Escape") setOpen(false);
@@ -1774,17 +2561,17 @@ function PersistentTogglePill({
   const remainingMs = state.deadlineAt !== void 0 ? Math.max(0, state.deadlineAt - effectiveNow) : state.budgetMs;
   const activeChoice = modelSnap.activeChoice;
   const hasModelEfforts = Boolean(modelSnap.available && activeChoice && activeChoice.efforts.length >= 2);
-  const budgetPresets = (0, import_react5.useMemo)(
+  const budgetPresets = (0, import_react3.useMemo)(
     () => DURATION_PRESETS_MINUTES.filter((m) => m <= config.maxDurationMinutes),
     [config.maxDurationMinutes]
   );
-  const sliderStops = (0, import_react5.useMemo)(() => {
+  const sliderStops = (0, import_react3.useMemo)(() => {
     if (hasModelEfforts && activeChoice) {
       return activeChoice.efforts.map((e) => ({ id: e.id, label: e.label }));
     }
     return budgetPresets.map((m) => ({ id: String(m), label: formatPresetMinutes(m) }));
   }, [hasModelEfforts, activeChoice, budgetPresets]);
-  const selectedStopIndex = (0, import_react5.useMemo)(() => {
+  const selectedStopIndex = (0, import_react3.useMemo)(() => {
     if (hasModelEfforts && activeChoice) {
       const currentEffort = modelSnap.current?.reasoningEffort ?? activeChoice.defaultEffort;
       if (currentEffort) {
@@ -1804,7 +2591,7 @@ function PersistentTogglePill({
     });
     return bestIdx;
   }, [hasModelEfforts, activeChoice, modelSnap.current?.reasoningEffort, budgetPresets, durationMinutes]);
-  const runAction = (0, import_react5.useCallback)(async (fn, closeAfter = false) => {
+  const runAction = (0, import_react3.useCallback)(async (fn, closeAfter = false) => {
     setBusy(true);
     setError(null);
     try {
@@ -1816,7 +2603,7 @@ function PersistentTogglePill({
       setBusy(false);
     }
   }, []);
-  const handleSelectStop = (0, import_react5.useCallback)((index) => {
+  const handleSelectStop = (0, import_react3.useCallback)((index) => {
     if (hasModelEfforts && activeChoice && modelBridge) {
       const effort = activeChoice.efforts[index];
       if (!effort) return;
@@ -1834,7 +2621,7 @@ function PersistentTogglePill({
       setDurationMinutes(mins);
     }
   }, [hasModelEfforts, activeChoice, modelBridge, budgetPresets, runAction]);
-  const handleEngagePersistent = (0, import_react5.useCallback)(() => {
+  const handleEngagePersistent = (0, import_react3.useCallback)(() => {
     void runAction(async () => {
       if (hasModelEfforts && activeChoice && modelBridge) {
         const currentEffort = modelSnap.current?.reasoningEffort;
@@ -1863,7 +2650,7 @@ function PersistentTogglePill({
     requireSelfAudit,
     runAction
   ]);
-  const handleDisengagePersistent = (0, import_react5.useCallback)((targetIndex) => {
+  const handleDisengagePersistent = (0, import_react3.useCallback)((targetIndex) => {
     void runAction(async () => {
       if (state.status === "armed") {
         await store.dismiss(sessionId);
@@ -1945,7 +2732,18 @@ function PersistentTogglePill({
       tone: "default"
     };
   })();
-  const pillClass = [
+  const activeEffortLabel = (() => {
+    if (hasModelEfforts && activeChoice) {
+      const stop = sliderStops[selectedStopIndex];
+      return stop?.label;
+    }
+    return modelSnap.retainedEffort;
+  })();
+  const isEffortPill = variant === "effort-pill";
+  const pillClass = isEffortPill ? [
+    "dsh-astra-effort-pill",
+    state.status === "paused_need_input" || state.phase === "wrapping_up" ? "dsh-astra-effort-pill--warn" : state.status === "stopped_circuit_breaker" ? "dsh-astra-effort-pill--error" : active ? "dsh-astra-effort-pill--active" : !activeEffortLabel ? "dsh-astra-effort-pill--neutral" : ""
+  ].filter(Boolean).join(" ") : [
     "dsh-pm-pill",
     state.status === "paused_need_input" || state.phase === "wrapping_up" ? "dsh-pm-pill--warn" : state.status === "stopped_circuit_breaker" ? "dsh-pm-pill--error" : active ? "dsh-pm-pill--active" : ""
   ].filter(Boolean).join(" ");
@@ -1961,7 +2759,7 @@ function PersistentTogglePill({
     }
     return "";
   })();
-  const groupedChoices = (0, import_react5.useMemo)(() => {
+  const groupedChoices = (0, import_react3.useMemo)(() => {
     const map = /* @__PURE__ */ new Map();
     for (const c of modelSnap.choices) {
       const bucket = map.get(c.providerId) ?? { providerName: c.providerName, items: [] };
@@ -1971,7 +2769,7 @@ function PersistentTogglePill({
     return [...map.entries()];
   }, [modelSnap.choices]);
   const popoverNode = open && typeof document !== "undefined" ? (0, import_react_dom.createPortal)(
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
       "div",
       {
         ref: popoverRef,
@@ -1981,8 +2779,8 @@ function PersistentTogglePill({
         "aria-label": t("popover.title"),
         "data-persistent-popover": true,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-header", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-header", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
               "button",
               {
                 type: "button",
@@ -1992,7 +2790,7 @@ function PersistentTogglePill({
                 "aria-expanded": drawerMode === "tune",
                 "data-persistent-tune-btn": true,
                 onClick: () => setDrawerMode((m) => m === "tune" ? "none" : "tune"),
-                children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("svg", { viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                   "path",
                   {
                     d: "M13 2.5L4.5 13.5h6.5l-1 8L19.5 10.5H13l0-8Z",
@@ -2004,8 +2802,8 @@ function PersistentTogglePill({
                 ) })
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-title-stack", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-title-stack", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                 "div",
                 {
                   className: `dsh-astra-title${isPersistentVisual ? " dsh-astra-title--violet" : ""}`,
@@ -2013,7 +2811,7 @@ function PersistentTogglePill({
                   children: headerTitle
                 }
               ),
-              headerSubtitle.clickable ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+              headerSubtitle.clickable ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -2023,11 +2821,11 @@ function PersistentTogglePill({
                     (m) => activeChoice && modelSnap.choices.length > 0 ? m === "models" ? "none" : "models" : m === "tune" ? "none" : "tune"
                   ),
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: headerSubtitle.text }),
-                    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-astra-chevron", "aria-hidden": true, children: "\u203A" })
+                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: headerSubtitle.text }),
+                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-chevron", "aria-hidden": true, children: "\u203A" })
                   ]
                 }
-              ) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              ) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                 "div",
                 {
                   className: `dsh-astra-subtitle${headerSubtitle.tone === "hold" ? " dsh-astra-subtitle--hold" : ""}${headerSubtitle.tone === "warn" ? " dsh-astra-subtitle--warn" : ""}`,
@@ -2036,7 +2834,7 @@ function PersistentTogglePill({
                 }
               )
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
               "button",
               {
                 type: "button",
@@ -2045,7 +2843,7 @@ function PersistentTogglePill({
                 "aria-label": active && state.status !== "armed" ? t("astra.extendTooltip") : t("astra.resetTooltip"),
                 disabled: busy,
                 onClick: handleResetOrExtend,
-                children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("svg", { viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                   "path",
                   {
                     d: "M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 4v4.5h-4.5",
@@ -2058,7 +2856,7 @@ function PersistentTogglePill({
               }
             )
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-slider-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-astra-slider-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
             AstraCosmicSlider,
             {
               stops: sliderStops,
@@ -2073,8 +2871,8 @@ function PersistentTogglePill({
               onVisualChange: setSliderVisual
             }
           ) }),
-          active && state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-active-bar", children: [
-            state.status === "running" || state.status === "recovering" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          active && state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-active-bar", children: [
+            state.status === "running" || state.status === "recovering" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
               "button",
               {
                 type: "button",
@@ -2083,7 +2881,7 @@ function PersistentTogglePill({
                 onClick: () => void runAction(() => store.pause(sessionId, false)),
                 children: t("popover.pauseBtn")
               }
-            ) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            ) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
               "button",
               {
                 type: "button",
@@ -2093,7 +2891,7 @@ function PersistentTogglePill({
                 children: t("popover.resumeBtn")
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
               "button",
               {
                 type: "button",
@@ -2103,7 +2901,7 @@ function PersistentTogglePill({
                 children: t("popover.extend30")
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
               "button",
               {
                 type: "button",
@@ -2113,7 +2911,7 @@ function PersistentTogglePill({
                 children: t("popover.extend60")
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
               "button",
               {
                 type: "button",
@@ -2124,13 +2922,13 @@ function PersistentTogglePill({
               }
             )
           ] }),
-          drawerMode === "models" && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-drawer", "data-persistent-model-drawer": true, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-drawer-title", children: t("astra.selectModel") }),
-            groupedChoices.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-empty", children: t("astra.noModels") }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-model-list", children: groupedChoices.map(([providerId, group]) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-model-group", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-model-provider", children: group.providerName }),
+          drawerMode === "models" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-drawer", "data-persistent-model-drawer": true, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-astra-drawer-title", children: t("astra.selectModel") }),
+            groupedChoices.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-astra-empty", children: t("astra.noModels") }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-astra-model-list", children: groupedChoices.map(([providerId, group]) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-model-group", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-astra-model-provider", children: group.providerName }),
               group.items.map((item) => {
                 const isSelected = activeChoice?.providerId === item.providerId && activeChoice?.modelId === item.modelId;
-                return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+                return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
                   "button",
                   {
                     type: "button",
@@ -2148,8 +2946,8 @@ function PersistentTogglePill({
                       });
                     },
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-astra-model-name", children: item.modelName }),
-                      item.efforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dsh-astra-model-tiers", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-model-name", children: item.modelName }),
+                      item.efforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "dsh-astra-model-tiers", children: [
                         item.efforts.length,
                         " ",
                         locale === "zh" ? "\u6863" : "tiers"
@@ -2161,9 +2959,9 @@ function PersistentTogglePill({
               })
             ] }, providerId)) })
           ] }),
-          drawerMode === "tune" && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-drawer", "data-persistent-tune-drawer": true, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-astra-drawer-label", children: t("popover.duration") }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dsh-astra-presets", children: budgetPresets.map((minutes) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          drawerMode === "tune" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-drawer", "data-persistent-tune-drawer": true, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-drawer-label", children: t("popover.duration") }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-astra-presets", children: budgetPresets.map((minutes) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
               "button",
               {
                 type: "button",
@@ -2173,10 +2971,10 @@ function PersistentTogglePill({
               },
               minutes
             )) }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-grid-2", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-astra-drawer-label", children: t("popover.customMinutes") }),
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-grid-2", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-drawer-label", children: t("popover.customMinutes") }),
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                   "input",
                   {
                     className: "dsh-astra-input",
@@ -2188,9 +2986,9 @@ function PersistentTogglePill({
                   }
                 )
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-astra-drawer-label", children: t("popover.maxTurns") }),
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-drawer-label", children: t("popover.maxTurns") }),
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                   "input",
                   {
                     className: "dsh-astra-input",
@@ -2203,8 +3001,8 @@ function PersistentTogglePill({
                 )
               ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: "dsh-astra-check", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { className: "dsh-astra-check", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                 "input",
                 {
                   type: "checkbox",
@@ -2212,12 +3010,12 @@ function PersistentTogglePill({
                   onChange: (e) => setRequireSelfAudit(e.target.checked)
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { children: [
                 t("popover.selfAudit"),
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-astra-check-hint", children: t("popover.selfAuditHint") })
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-check-hint", children: t("popover.selfAuditHint") })
               ] })
             ] }),
-            !active ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+            !active ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
               "button",
               {
                 type: "button",
@@ -2232,8 +3030,8 @@ function PersistentTogglePill({
                   t("popover.armBtn")
                 ]
               }
-            ) : state.status === "armed" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-astra-active-bar", style: { marginTop: 4 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            ) : state.status === "armed" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-active-bar", style: { marginTop: 4 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                 "button",
                 {
                   type: "button",
@@ -2246,7 +3044,7 @@ function PersistentTogglePill({
                   children: t("settings.save")
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                 "button",
                 {
                   type: "button",
@@ -2258,32 +3056,847 @@ function PersistentTogglePill({
               )
             ] }) : null
           ] }),
-          error && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "dsh-pm-error", role: "alert", children: error })
+          error && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { className: "dsh-pm-error", role: "alert", children: error })
         ]
       }
     ),
     document.body
   ) : null;
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+  const triggerTitle = active ? t("pill.activeTitle") : isEffortPill && activeEffortLabel ? t("astra.effortPillAria", { label: activeEffortLabel }) : t("pill.enableTitle");
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
       "button",
       {
         ref: triggerRef,
         type: "button",
         className: pillClass,
+        disabled,
         "aria-pressed": active,
         "aria-expanded": open,
-        title: active ? t("pill.activeTitle") : t("pill.enableTitle"),
+        "aria-label": triggerTitle,
+        title: triggerTitle,
         "data-persistent-toggle": true,
+        "data-astra-effort-trigger": isEffortPill ? "" : void 0,
         onClick: () => setOpen((v) => !v),
         children: [
-          isRunning && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-dot dsh-pm-dot--pulse", "aria-hidden": true }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-infinity", "aria-hidden": true, children: "\u221E" }),
-          pillLabel && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-mono", children: pillLabel })
+          isRunning && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-pm-dot dsh-pm-dot--pulse", "aria-hidden": true }),
+          (!isEffortPill || active || !activeEffortLabel) && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-pm-infinity", "aria-hidden": true, children: "\u221E" }),
+          active && pillLabel ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-pm-mono", children: pillLabel }) : isEffortPill && activeEffortLabel ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: activeEffortLabel }) : pillLabel ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-pm-mono", children: pillLabel }) : null
         ]
       }
     ),
     popoverNode
+  ] });
+}
+
+// src/client/components/AstraModelEffortSeat.tsx
+var import_jsx_runtime3 = require("react/jsx-runtime");
+var EMPTY_MODEL_SNAP = {
+  available: false,
+  loading: false,
+  status: "idle",
+  error: null,
+  current: null,
+  retainedEffort: void 0,
+  activeChoice: null,
+  choices: []
+};
+function AstraModelEffortSeat({
+  sessionId,
+  locked = false,
+  store,
+  locale,
+  modelBridge
+}) {
+  const modelSnap = (0, import_react4.useSyncExternalStore)(
+    (0, import_react4.useCallback)(
+      (listener) => modelBridge ? modelBridge.subscribe(listener) : () => {
+      },
+      [modelBridge]
+    ),
+    () => modelBridge ? modelBridge.getSnapshot() : EMPTY_MODEL_SNAP,
+    () => modelBridge ? modelBridge.getSnapshot() : EMPTY_MODEL_SNAP
+  );
+  const [modelMenuOpen, setModelMenuOpen] = (0, import_react4.useState)(false);
+  const [effortOpen, setEffortOpen] = (0, import_react4.useState)(false);
+  const [query, setQuery] = (0, import_react4.useState)("");
+  const [selecting, setSelecting] = (0, import_react4.useState)(false);
+  const [menuCoords, setMenuCoords] = (0, import_react4.useState)({ bottom: 64, left: 16 });
+  const modelBtnRef = (0, import_react4.useRef)(null);
+  const modelMenuRef = (0, import_react4.useRef)(null);
+  const searchInputRef = (0, import_react4.useRef)(null);
+  const t = (0, import_react4.useCallback)(
+    (key, params) => translate(locale, key, params),
+    [locale]
+  );
+  (0, import_react4.useEffect)(() => {
+    if (!modelBridge) return;
+    modelBridge.load();
+  }, [modelBridge]);
+  (0, import_react4.useEffect)(() => {
+    if (modelMenuOpen) {
+      modelBridge?.load();
+      setQuery("");
+      queueMicrotask(() => searchInputRef.current?.focus());
+    }
+  }, [modelMenuOpen, modelBridge]);
+  (0, import_react4.useLayoutEffect)(() => {
+    if (!modelMenuOpen || !modelBtnRef.current) return;
+    const rect = modelBtnRef.current.getBoundingClientRect();
+    const width = Math.min(268, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(window.innerWidth - width - 12, rect.right - width));
+    const bottom = Math.max(12, window.innerHeight - rect.top + 8);
+    setMenuCoords({ bottom, left });
+  }, [modelMenuOpen, modelSnap.choices.length]);
+  (0, import_react4.useEffect)(() => {
+    if (!modelMenuOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setModelMenuOpen(false);
+        modelBtnRef.current?.focus();
+      }
+    };
+    const onPointerDown = (e) => {
+      const target = e.target;
+      if (!target) return;
+      if (modelBtnRef.current?.contains(target) || modelMenuRef.current?.contains(target)) return;
+      setModelMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [modelMenuOpen]);
+  const showSearch = modelSnap.choices.length > 4;
+  const activeChoice = modelSnap.activeChoice;
+  const groupedChoices = (0, import_react4.useMemo)(() => {
+    const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const map = /* @__PURE__ */ new Map();
+    for (const c of modelSnap.choices) {
+      if (terms.length > 0) {
+        const haystack = `${c.modelName} ${c.modelId} ${c.providerName} ${c.description ?? ""}`.toLowerCase();
+        if (!terms.every((term) => haystack.includes(term))) continue;
+      }
+      const bucket = map.get(c.providerId) ?? { providerName: c.providerName, items: [] };
+      bucket.items.push(c);
+      map.set(c.providerId, bucket);
+    }
+    return [...map.entries()];
+  }, [modelSnap.choices, query]);
+  const modelLabel = activeChoice ? activeChoice.modelName : modelSnap.loading ? t("astra.loadingModels") : t("astra.chooseModel");
+  const handleSelectModel = async (item) => {
+    if (!modelBridge || selecting) return;
+    setSelecting(true);
+    try {
+      await modelBridge.select({
+        provider: item.providerId,
+        model: item.modelId,
+        ...item.defaultEffort ? { reasoningEffort: item.defaultEffort } : {}
+      });
+      setModelMenuOpen(false);
+    } finally {
+      setSelecting(false);
+    }
+  };
+  const showModelTrigger = Boolean(modelBridge && modelSnap.available);
+  const modelMenuPortal = modelMenuOpen && typeof document !== "undefined" ? (0, import_react_dom2.createPortal)(
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+      "div",
+      {
+        ref: modelMenuRef,
+        className: "dsh-astra-model-menu",
+        style: { bottom: menuCoords.bottom, left: menuCoords.left },
+        role: "menu",
+        "aria-label": t("astra.selectModel"),
+        "data-astra-model-menu": true,
+        children: [
+          showSearch && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            "input",
+            {
+              ref: searchInputRef,
+              type: "search",
+              className: "dsh-astra-model-search",
+              placeholder: t("astra.searchModels"),
+              "aria-label": t("astra.searchModels"),
+              value: query,
+              onChange: (e) => setQuery(e.target.value)
+            }
+          ),
+          modelSnap.loading && modelSnap.choices.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-empty", children: t("astra.loadingModels") }) : groupedChoices.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-empty", children: query.trim() ? t("astra.noMatchingModels") : t("astra.noModels") }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-model-list", children: groupedChoices.map(([providerId, group]) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-model-group", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dsh-astra-model-provider", children: group.providerName }),
+            group.items.map((item) => {
+              const isSelected = activeChoice?.providerId === item.providerId && activeChoice?.modelId === item.modelId;
+              return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  role: "menuitemradio",
+                  "aria-checked": isSelected,
+                  className: `dsh-astra-model-item${isSelected ? " dsh-astra-model-item--selected" : ""}`,
+                  disabled: selecting || locked,
+                  onClick: () => void handleSelectModel(item),
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-astra-model-name", title: item.modelName, children: item.modelName }),
+                    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-astra-model-meta", children: [
+                      item.efforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-astra-model-tiers", children: [
+                        item.efforts.length,
+                        " ",
+                        locale === "zh" ? "\u6863" : "tiers"
+                      ] }),
+                      isSelected && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("svg", { viewBox: "0 0 14 14", width: "13", height: "13", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                        "path",
+                        {
+                          d: "M2.5 7.2L5.5 10.2L11.5 3.8",
+                          stroke: "currentColor",
+                          strokeWidth: "1.7",
+                          strokeLinecap: "round",
+                          strokeLinejoin: "round"
+                        }
+                      ) })
+                    ] })
+                  ]
+                },
+                `${item.providerId}:${item.modelId}`
+              );
+            })
+          ] }, providerId)) })
+        ]
+      }
+    ),
+    document.body
+  ) : null;
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dsh-astra-seat", "data-astra-model-seat": true, children: [
+    showModelTrigger && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+        "button",
+        {
+          ref: modelBtnRef,
+          type: "button",
+          className: "dsh-astra-model-btn",
+          disabled: locked,
+          "aria-haspopup": "menu",
+          "aria-expanded": modelMenuOpen,
+          "aria-label": t("astra.modelTriggerAria", { model: modelLabel }),
+          title: modelLabel,
+          "data-astra-model-trigger": true,
+          onClick: () => {
+            setEffortOpen(false);
+            setModelMenuOpen((v) => !v);
+          },
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+              "svg",
+              {
+                className: "dsh-astra-model-icon",
+                viewBox: "0 0 16 16",
+                width: "15",
+                height: "15",
+                fill: "none",
+                strokeWidth: "1.2",
+                "aria-hidden": true,
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("ellipse", { cx: "7.5", cy: "4", rx: "5.2", ry: "2", stroke: "currentColor" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("path", { d: "M2.3 4v8c0 1.1 2.3 2 5.2 2s5.2-.9 5.2-2V4", stroke: "currentColor" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("path", { d: "M2.3 8c0 1.1 2.3 2 5.2 2s5.2-.9 5.2-2", stroke: "currentColor" })
+                ]
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-astra-model-text", children: modelLabel }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              "svg",
+              {
+                className: `dsh-astra-model-chevron${modelMenuOpen ? " dsh-astra-model-chevron--open" : ""}`,
+                viewBox: "0 0 14 14",
+                width: "13",
+                height: "13",
+                fill: "none",
+                "aria-hidden": true,
+                children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                  "path",
+                  {
+                    d: "M3.2 5.2L7 9l3.8-3.8",
+                    stroke: "currentColor",
+                    strokeWidth: "1.5",
+                    strokeLinecap: "round",
+                    strokeLinejoin: "round"
+                  }
+                )
+              }
+            )
+          ]
+        }
+      ),
+      modelMenuPortal
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+      PersistentTogglePill,
+      {
+        sessionId,
+        store,
+        locale,
+        modelBridge,
+        variant: "effort-pill",
+        disabled: locked,
+        open: effortOpen,
+        onOpenChange: (next) => {
+          if (next) setModelMenuOpen(false);
+          setEffortOpen(next);
+        }
+      }
+    )
+  ] });
+}
+
+// src/client/components/PersistentSettingsSection.tsx
+var import_react5 = require("react");
+var import_jsx_runtime4 = require("react/jsx-runtime");
+function PersistentSettingsSection({ store, locale }) {
+  const remoteConfig = usePersistentConfig(store);
+  const activeSessions = useActivePersistentSessions(store);
+  const [draft, setDraft] = (0, import_react5.useState)(remoteConfig);
+  const [saving, setSaving] = (0, import_react5.useState)(false);
+  const [savedNotice, setSavedNotice] = (0, import_react5.useState)(false);
+  const [error, setError] = (0, import_react5.useState)(null);
+  (0, import_react5.useEffect)(() => {
+    setDraft(remoteConfig);
+  }, [remoteConfig]);
+  const t = (key, params) => translate(locale, key, params);
+  const handleSave = async () => {
+    setSaving(true);
+    setError(null);
+    setSavedNotice(false);
+    try {
+      await store.saveConfig(draft);
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 2500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const handleReset = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await store.saveConfig({ reset: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("section", { className: "dsh-pm-settings", "data-persistent-settings": true, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("h2", { style: { margin: "0 0 4px", fontSize: 18 }, children: [
+        "\u221E ",
+        t("settings.title")
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { style: { margin: 0, opacity: 0.72, fontSize: 13 }, children: t("settings.subtitle") })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-pm-settings-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-pm-settings-grid", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-label", children: t("settings.defaultDuration") }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            "input",
+            {
+              className: "dsh-pm-input",
+              type: "number",
+              min: 1,
+              max: 1440,
+              value: draft.defaultDurationMinutes,
+              onChange: (e) => setDraft((d) => ({ ...d, defaultDurationMinutes: Number(e.target.value) || 60 }))
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxDuration") }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            "input",
+            {
+              className: "dsh-pm-input",
+              type: "number",
+              min: 1,
+              max: 1440,
+              value: draft.maxDurationMinutes,
+              onChange: (e) => setDraft((d) => ({ ...d, maxDurationMinutes: Number(e.target.value) || 1440 }))
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxTurns") }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            "input",
+            {
+              className: "dsh-pm-input",
+              type: "number",
+              min: 1,
+              max: 500,
+              value: draft.maxTurns,
+              onChange: (e) => setDraft((d) => ({ ...d, maxTurns: Number(e.target.value) || 40 }))
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-label", children: t("settings.wrapUpLeadMinutes") }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            "input",
+            {
+              className: "dsh-pm-input",
+              type: "number",
+              min: 1,
+              max: 180,
+              value: draft.wrapUpLeadMinutes,
+              onChange: (e) => setDraft((d) => ({ ...d, wrapUpLeadMinutes: Number(e.target.value) || 10 }))
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-label", children: t("settings.cooldownMs") }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            "input",
+            {
+              className: "dsh-pm-input",
+              type: "number",
+              min: 250,
+              max: 6e4,
+              step: 250,
+              value: draft.cooldownMs,
+              onChange: (e) => setDraft((d) => ({ ...d, cooldownMs: Number(e.target.value) || 3e3 }))
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxConsecutiveErrors") }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            "input",
+            {
+              className: "dsh-pm-input",
+              type: "number",
+              min: 1,
+              max: 20,
+              value: draft.maxConsecutiveErrors,
+              onChange: (e) => setDraft((d) => ({ ...d, maxConsecutiveErrors: Number(e.target.value) || 5 }))
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dsh-pm-label", children: t("settings.maxStagnantTurns") }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            "input",
+            {
+              className: "dsh-pm-input",
+              type: "number",
+              min: 2,
+              max: 20,
+              value: draft.maxStagnantTurns,
+              onChange: (e) => setDraft((d) => ({ ...d, maxStagnantTurns: Number(e.target.value) || 3 }))
+            }
+          )
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: "dsh-pm-checkbox-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          "input",
+          {
+            type: "checkbox",
+            checked: draft.requireSelfAudit,
+            onChange: (e) => setDraft((d) => ({ ...d, requireSelfAudit: e.target.checked }))
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: t("settings.requireSelfAudit") })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: "dsh-pm-checkbox-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          "input",
+          {
+            type: "checkbox",
+            checked: draft.resumeOnStartup,
+            onChange: (e) => setDraft((d) => ({ ...d, resumeOnStartup: e.target.checked }))
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: t("settings.resumeOnStartup") })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: "dsh-pm-checkbox-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          "input",
+          {
+            type: "checkbox",
+            checked: draft.enableBrowserNotifications,
+            onChange: (e) => {
+              const checked = e.target.checked;
+              setDraft((d) => ({ ...d, enableBrowserNotifications: checked }));
+              if (checked && typeof Notification !== "undefined" && Notification.permission === "default") {
+                void Notification.requestPermission();
+              }
+            }
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: t("settings.notifications") })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-pm-btn-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "dsh-pm-btn dsh-pm-btn--primary",
+            style: { flex: "0 0 auto" },
+            disabled: saving,
+            onClick: () => void handleSave(),
+            children: savedNotice ? t("settings.saved") : t("settings.save")
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "dsh-pm-btn",
+            disabled: saving,
+            onClick: () => void handleReset(),
+            children: t("settings.reset")
+          }
+        )
+      ] }),
+      error && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "dsh-pm-error", role: "alert", children: error })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-pm-settings-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("strong", { children: [
+        t("settings.activeSessions"),
+        " (",
+        activeSessions.length,
+        ")"
+      ] }),
+      activeSessions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { style: { opacity: 0.7 }, children: t("settings.noActiveSessions") }) : activeSessions.map((session) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dsh-pm-session-item", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { style: { fontWeight: 600 }, children: session.goal || session.sessionId }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { fontSize: 12, opacity: 0.75 }, className: "dsh-pm-mono", children: [
+            t(`status.${session.status}`),
+            " \xB7 ",
+            t("dock.turn"),
+            " ",
+            session.turnCount,
+            "/",
+            session.maxTurns,
+            " \xB7 ",
+            formatDurationMs(session.budgetMs, { showSeconds: false })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "dsh-pm-btn dsh-pm-btn--sm dsh-pm-btn--danger",
+            onClick: () => void store.stop(session.sessionId, true),
+            children: t("popover.stopBtn")
+          }
+        )
+      ] }, session.sessionId))
+    ] })
+  ] });
+}
+
+// src/client/components/PersistentStatusDock.tsx
+var import_react6 = require("react");
+var import_jsx_runtime5 = require("react/jsx-runtime");
+function PersistentStatusDock({
+  sessionId,
+  store,
+  locale,
+  onSelectOption
+}) {
+  const state = usePersistentSession(store, sessionId);
+  const isTicking = state.status === "running" || state.status === "recovering";
+  const now = useLiveNow(store, isTicking);
+  const [expanded, setExpanded] = (0, import_react6.useState)(false);
+  const [busy, setBusy] = (0, import_react6.useState)(false);
+  const [error, setError] = (0, import_react6.useState)(null);
+  if (state.status === "inactive") return null;
+  const t = (key, params) => translate(locale, key, params);
+  const effectiveNow = state.pausedAt ?? now;
+  const remainingMs = state.deadlineAt !== void 0 ? Math.max(0, state.deadlineAt - effectiveNow) : state.budgetMs;
+  const elapsedMs = state.startedAt !== void 0 ? Math.max(0, effectiveNow - state.startedAt - state.totalPausedMs) : 0;
+  const progressPct = state.budgetMs > 0 ? Math.min(100, Math.max(0, Math.round((state.budgetMs - remainingMs) / state.budgetMs * 100))) : 0;
+  const isTerminal = isTerminalPersistentStatus(state.status);
+  const isWarn = state.status === "paused_need_input" || state.status === "recovering" || state.status === "stopped_budget" || state.status === "running" && state.phase === "wrapping_up";
+  const isDone = state.status === "completed";
+  const isError = state.status === "stopped_circuit_breaker";
+  const dockClass = [
+    "dsh-pm-dock",
+    isError ? "dsh-pm-dock--error" : isDone ? "dsh-pm-dock--done" : isWarn ? "dsh-pm-dock--warn" : ""
+  ].filter(Boolean).join(" ");
+  const badgeClass = [
+    "dsh-pm-badge",
+    isError ? "dsh-pm-badge--error" : isDone ? "dsh-pm-badge--done" : isWarn ? "dsh-pm-badge--warn" : ""
+  ].filter(Boolean).join(" ");
+  const latestCheckpoint = state.checkpoints.at(-1);
+  const runAction = async (fn) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const handleOptionClick = (option) => {
+    if (onSelectOption) {
+      onSelectOption(option);
+    } else {
+      void runAction(() => store.steer(sessionId, option));
+    }
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: dockClass, "data-persistent-dock": true, "data-status": state.status, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dsh-pm-dock-row", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: badgeClass, children: [
+        isTicking && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dsh-pm-dot dsh-pm-dot--pulse", "aria-hidden": true }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "aria-hidden": true, children: "\u221E" }),
+        t(`status.${state.status}`)
+      ] }),
+      state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dsh-pm-phase-chip", children: t(`phase.${state.phase}`) }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "dsh-pm-dock-meta dsh-pm-mono", children: [
+        state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+            t("dock.remaining"),
+            ": ",
+            formatDurationMs(remainingMs)
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\xB7" }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+            t("dock.turn"),
+            " ",
+            state.turnCount,
+            "/",
+            state.maxTurns
+          ] })
+        ] }),
+        state.status === "armed" && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+          formatDurationMs(state.budgetMs, { showSeconds: false }),
+          " \xB7 ",
+          state.maxTurns,
+          " turns"
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dsh-pm-dock-summary", title: latestCheckpoint?.summary ?? state.goal, children: latestCheckpoint ? latestCheckpoint.summary : state.finalReport?.summary ?? state.stopReason ?? (state.goal || t("dock.noGoalYet")) }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dsh-pm-dock-actions", children: [
+        state.status === "armed" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "dsh-pm-btn dsh-pm-btn--sm dsh-pm-btn--danger",
+            disabled: busy,
+            onClick: () => void runAction(() => store.dismiss(sessionId)),
+            children: t("popover.disarmBtn")
+          }
+        ),
+        (state.status === "running" || state.status === "recovering") && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "dsh-pm-btn dsh-pm-btn--sm",
+              disabled: busy,
+              onClick: () => void runAction(() => store.pause(sessionId, false)),
+              children: t("popover.pauseBtn")
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "dsh-pm-btn dsh-pm-btn--sm",
+              disabled: busy,
+              onClick: () => void runAction(() => store.extend(sessionId, { addMinutes: 30 })),
+              children: t("popover.extend30")
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "dsh-pm-btn dsh-pm-btn--sm dsh-pm-btn--danger",
+              disabled: busy,
+              onClick: () => void runAction(() => store.stop(sessionId, true)),
+              children: t("popover.stopBtn")
+            }
+          )
+        ] }),
+        (state.status === "paused_user" || state.status === "paused_need_input") && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "dsh-pm-btn dsh-pm-btn--sm dsh-pm-btn--primary",
+              disabled: busy,
+              onClick: () => void runAction(() => store.resume(sessionId, true)),
+              children: t("popover.resumeBtn")
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "dsh-pm-btn dsh-pm-btn--sm",
+              disabled: busy,
+              onClick: () => void runAction(() => store.extend(sessionId, { addMinutes: 30 })),
+              children: t("popover.extend30")
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "dsh-pm-btn dsh-pm-btn--sm dsh-pm-btn--danger",
+              disabled: busy,
+              onClick: () => void runAction(() => store.stop(sessionId, false)),
+              children: t("popover.stopBtn")
+            }
+          )
+        ] }),
+        state.status === "stopped_budget" && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: "dsh-pm-btn dsh-pm-btn--sm",
+            disabled: busy,
+            onClick: () => void runAction(async () => {
+              await store.extend(sessionId, { addMinutes: 30, addTurns: 10 });
+              await store.resume(sessionId, true);
+            }),
+            children: [
+              t("popover.extend30"),
+              " & ",
+              t("popover.resumeBtn")
+            ]
+          }
+        ),
+        state.status === "stopped_circuit_breaker" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "dsh-pm-btn dsh-pm-btn--sm",
+            disabled: busy,
+            onClick: () => void runAction(() => store.resume(sessionId, true)),
+            children: t("popover.resumeBtn")
+          }
+        ),
+        state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "dsh-pm-btn dsh-pm-btn--sm",
+            onClick: () => setExpanded((v) => !v),
+            children: expanded ? t("dock.collapse") : t("dock.details")
+          }
+        ),
+        isTerminal && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "dsh-pm-btn dsh-pm-btn--sm",
+            disabled: busy,
+            onClick: () => void runAction(() => store.dismiss(sessionId)),
+            children: t("dock.dismiss")
+          }
+        )
+      ] })
+    ] }),
+    state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dsh-pm-progress", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dsh-pm-progress-fill", style: { width: `${progressPct}%` } }) }),
+    state.restartedOnHostBoot && state.status === "paused_user" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dsh-pm-callout", role: "status", children: t("dock.restartedNotice") }),
+    state.status === "recovering" && state.recovery && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dsh-pm-callout", role: "status", children: t("dock.recoveringMsg", {
+      reason: state.recovery.reason,
+      delay: formatDurationMs(Math.max(0, state.recovery.nextRetryAt - now)),
+      attempt: state.recovery.attempt,
+      max: state.recovery.maxAttempts
+    }) }),
+    state.status === "paused_need_input" && state.pendingInput && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dsh-pm-callout", role: "alert", "data-persistent-need-input": true, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dsh-pm-callout-title", children: t("dock.needInputTitle") }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { children: state.pendingInput.question }),
+      state.pendingInput.context && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { opacity: 0.8, marginTop: 4 }, children: state.pendingInput.context }),
+      state.pendingInput.options && state.pendingInput.options.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dsh-pm-options", children: state.pendingInput.options.map((opt) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        "button",
+        {
+          type: "button",
+          className: "dsh-pm-option-chip",
+          onClick: () => handleOptionClick(opt),
+          children: opt
+        },
+        opt
+      )) })
+    ] }),
+    error && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "dsh-pm-error", role: "alert", children: error }),
+    expanded && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dsh-pm-drawer", "data-persistent-drawer": true, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
+          t("dock.goalLabel"),
+          ":"
+        ] }),
+        " ",
+        state.goal || t("dock.noGoalYet"),
+        state.startedAt !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "dsh-pm-mono", style: { marginLeft: 8, opacity: 0.75 }, children: [
+          "(",
+          t("dock.elapsed"),
+          ": ",
+          formatDurationMs(elapsedMs),
+          ")"
+        ] })
+      ] }),
+      state.steeringHistory.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
+          t("dock.steeringTitle"),
+          " (",
+          state.steeringHistory.length,
+          "):"
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.steeringHistory.map((item) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("li", { children: item.text }, item.id)) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
+          t("dock.checkpointsTitle"),
+          " (",
+          state.checkpoints.length,
+          "):"
+        ] }),
+        state.checkpoints.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { marginLeft: 6, opacity: 0.7 }, children: t("dock.noCheckpoints") }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.checkpoints.map((cp) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("li", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
+            "[Turn ",
+            cp.turn,
+            " \xB7 ",
+            cp.verificationStatus,
+            "]"
+          ] }),
+          " ",
+          cp.summary
+        ] }, cp.id)) })
+      ] }),
+      state.finalReport && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
+          t("dock.verifiedTitle"),
+          " (",
+          state.finalReport.verifiedCriteria.length,
+          "):"
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.finalReport.verifiedCriteria.map((vc, idx) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("li", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
+            vc.criterion,
+            ":"
+          ] }),
+          " ",
+          vc.evidence
+        ] }, idx)) }),
+        state.finalReport.remainingCaveats.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { marginTop: 6 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("strong", { children: [
+            t("dock.caveatsTitle"),
+            ":"
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("ul", { className: "dsh-pm-drawer-list", children: state.finalReport.remainingCaveats.map((c, idx) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("li", { children: c }, idx)) })
+        ] })
+      ] })
+    ] })
   ] });
 }
 
@@ -2340,6 +3953,23 @@ function formatEffortLabel(effortId, locale, rawLabel) {
   return effortId;
 }
 function inferMainstreamEfforts(modelId, locale) {
+  try {
+    const rule = modelRule({}, { id: modelId });
+    if (rule && rule.efforts && typeof rule.efforts === "object") {
+      const levels = levelsFromEfforts(rule.efforts);
+      if (levels.length > 0) {
+        const defaultEffort = levels.includes("medium") ? "medium" : levels.includes("high") ? "high" : levels[Math.floor(levels.length / 2)];
+        return {
+          efforts: levels.map((id) => ({
+            id,
+            label: formatEffortLabel(id, locale)
+          })),
+          defaultEffort
+        };
+      }
+    }
+  } catch {
+  }
   const match = MAINSTREAM_FALLBACK_PROFILES.find((profile) => profile.pattern.test(modelId));
   if (!match) return null;
   return {
@@ -2350,9 +3980,17 @@ function inferMainstreamEfforts(modelId, locale) {
     defaultEffort: match.defaultEffort
   };
 }
+var OFF_HIDDEN_PROVIDERS = /* @__PURE__ */ new Set(["deepseek-account", "deepseek-official"]);
+function providerRank(id) {
+  if (id === "deepseek-account") return 0;
+  if (id === "deepseek-official") return 1;
+  return 2;
+}
 var EMPTY_SNAPSHOT = {
   available: false,
   loading: false,
+  status: "idle",
+  error: null,
   current: null,
   activeChoice: null,
   choices: []
@@ -2376,11 +4014,12 @@ function createSessionModelBridge(directory, available, getLocale) {
     const raw = directory.store.getSnapshot();
     const locale = getLocale();
     if (raw === cachedRaw && locale === cachedLocale) return cachedSnap;
-    const groups = Array.isArray(raw?.groups) ? raw.groups : [];
+    const rawGroups = Array.isArray(raw?.groups) ? raw.groups : [];
+    const orderedGroups = [...rawGroups].sort((a, b) => providerRank(a.id) - providerRank(b.id));
     const choices = [];
-    for (const group of groups) {
+    for (const group of orderedGroups) {
       if (!group || typeof group.id !== "string") continue;
-      const providerName = typeof group.name === "string" && group.name.trim() ? group.name.trim() : group.id;
+      const providerName = group.id === "deepseek-account" ? locale === "zh" ? "DeepSeek \u8D26\u53F7" : "DeepSeek Account" : typeof group.name === "string" && group.name.trim() ? group.name.trim() : group.id;
       const models = Array.isArray(group.models) ? group.models : [];
       for (const model of models) {
         if (!model || typeof model.id !== "string") continue;
@@ -2388,11 +4027,15 @@ function createSessionModelBridge(directory, available, getLocale) {
         const rawEfforts = Array.isArray(model.reasoning?.efforts) ? model.reasoning.efforts : [];
         let efforts;
         let defaultEffort = model.reasoning?.defaultEffort;
+        const hasLiveReasoning = model.reasoning !== void 0 && model.reasoning !== null;
         if (rawEfforts.length > 0) {
-          efforts = rawEfforts.filter((e) => Boolean(e && typeof e.id === "string")).map((e) => ({
+          const hidesOff = OFF_HIDDEN_PROVIDERS.has(group.id);
+          efforts = rawEfforts.filter((e) => Boolean(e && typeof e.id === "string")).filter((e) => !hidesOff || e.id !== "off" || e.id === defaultEffort).map((e) => ({
             id: e.id,
-            label: formatEffortLabel(e.id, locale, e.label)
+            label: formatEffortLabel(e.id, locale, e.name ?? e.label)
           }));
+        } else if (hasLiveReasoning) {
+          efforts = [];
         } else {
           const inferred = inferMainstreamEfforts(model.id, locale);
           efforts = inferred?.efforts ?? [];
@@ -2405,8 +4048,10 @@ function createSessionModelBridge(directory, available, getLocale) {
           providerName,
           modelId: model.id,
           modelName,
+          description: typeof model.description === "string" ? model.description : void 0,
           efforts,
-          defaultEffort
+          defaultEffort,
+          hasLiveReasoning
         });
       }
     }
@@ -2424,13 +4069,17 @@ function createSessionModelBridge(directory, available, getLocale) {
         modelId: current.model,
         modelName: current.model,
         efforts: inferred?.efforts ?? [],
-        defaultEffort: inferred?.defaultEffort
+        defaultEffort: inferred?.defaultEffort,
+        hasLiveReasoning: false
       };
     }
     const nextSnap = {
       available: true,
       loading: raw?.status === "loading" || raw?.status === "selecting",
+      status: raw?.status ?? "idle",
+      error: typeof raw?.error === "string" ? raw.error : null,
       current,
+      retainedEffort: typeof raw?.retainedEffort === "string" ? raw.retainedEffort : void 0,
       activeChoice,
       choices
     };
@@ -2545,7 +4194,179 @@ var PERSISTENT_MODE_CSS = `
 }
 
 /* =========================================================================
- * GPT-6.3 Astra Cosmic Metaball Popover Card
+ * Embedded Composer Model + Effort/Persistent Seat (conversation.input.model)
+ * ========================================================================= */
+.dsh-astra-seat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  position: relative;
+}
+
+.dsh-astra-model-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 260px;
+  height: 28px;
+  padding: 0 6px 0 8px;
+  border: none;
+  border-radius: var(--dsw-radius-sm, 7px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #525866);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  font-family: inherit;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.dsh-astra-model-btn:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.06));
+  color: var(--dsw-alias-label-primary, #111827);
+}
+
+.dsh-astra-model-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #4f7cff));
+}
+
+.dsh-astra-model-btn:disabled {
+  color: var(--dsw-alias-label-dimmed, #9ca3af);
+  cursor: default;
+}
+
+.dsh-astra-model-icon {
+  display: var(--dsh-composer-model-icon-display, none);
+  flex: none;
+}
+
+.dsh-astra-model-text {
+  display: var(--dsh-composer-model-text-display, block);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-astra-model-chevron {
+  flex: none;
+  color: var(--dsw-alias-label-caption, var(--dsw-alias-label-tertiary, #8e929b));
+  transition: transform 0.14s ease;
+}
+
+.dsh-astra-model-chevron--open {
+  transform: rotate(180deg);
+}
+
+/* Inline Effort + Persistent Pill right beside the model name */
+.dsh-astra-effort-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--dsw-radius-sm, 7px);
+  border: 1px solid transparent;
+  background: var(--dsw-alias-bg-module-platform, var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.06)));
+  color: var(--dsw-alias-state-business-primary, #4d6bfe);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  font-family: inherit;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  flex: none;
+  outline: none;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, box-shadow 0.16s ease;
+}
+
+.dsh-astra-effort-pill:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(77, 107, 254, 0.12));
+}
+
+.dsh-astra-effort-pill:focus-visible {
+  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #4d6bfe));
+}
+
+.dsh-astra-effort-pill:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.dsh-astra-effort-pill--neutral {
+  color: var(--dsw-alias-label-secondary, #525866);
+}
+
+.dsh-astra-effort-pill--active {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.18), rgba(168, 85, 247, 0.14));
+  border-color: rgba(139, 92, 246, 0.45);
+  color: color-mix(in srgb, #8b5cf6 78%, var(--dsw-alias-label-primary, #111827));
+  box-shadow: 0 0 10px rgba(139, 92, 246, 0.18);
+}
+
+.dsh-astra-effort-pill--warn {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: var(--dsw-alias-state-warn-label, #d97706);
+}
+
+.dsh-astra-effort-pill--error {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.42);
+  color: var(--dsw-alias-state-error-primary, #dc2626);
+}
+
+/* Theme-following Model Picker Popover */
+.dsh-astra-model-menu {
+  position: fixed;
+  z-index: 9999;
+  width: min(268px, calc(100vw - 24px));
+  max-height: min(360px, calc(100vh - 96px));
+  border-radius: var(--dsw-radius-lg, 12px);
+  border: 1px solid var(--dsw-alias-border-inverted, var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.1)));
+  background: linear-gradient(var(--dsw-specific-menu, var(--dsw-alias-bg-base, #ffffff)), var(--dsw-specific-menu, var(--dsw-alias-bg-base, #ffffff))), var(--dsw-alias-bg-base, #ffffff);
+  color: var(--dsw-alias-label-primary, #111827);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  box-shadow: var(--dsw-elevation-prominent, var(--dsw-shadow-lv3, 0 12px 32px rgba(15, 23, 42, 0.14)));
+  padding: 5px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+  font-family: inherit;
+  animation: dsh-astra-pop 0.14s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.dsh-astra-model-search {
+  width: 100%;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: var(--dsw-radius-md, 8px);
+  border: 1px solid var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.12));
+  background: var(--dsw-alias-bg-module-platform, rgba(15, 23, 42, 0.04));
+  color: var(--dsw-alias-label-primary, #111827);
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+.dsh-astra-model-search:focus {
+  border-color: var(--dsw-alias-state-business-primary, #4d6bfe);
+}
+
+.dsh-astra-model-search::placeholder {
+  color: var(--dsw-alias-label-tertiary, #9ca3af);
+}
+
+/* =========================================================================
+ * GPT-6.3 Astra Cosmic Metaball Popover Card (100% Theme-Following)
  * ========================================================================= */
 .dsh-astra-card {
   position: fixed;
@@ -2553,12 +4374,13 @@ var PERSISTENT_MODE_CSS = `
   width: 312px;
   max-width: calc(100vw - 24px);
   border-radius: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: linear-gradient(180deg, rgba(35, 36, 41, 0.97) 0%, rgba(26, 27, 31, 0.98) 100%);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  color: #f3f4f6;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--dsw-alias-border-inverted, var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.1)));
+  background: linear-gradient(var(--dsw-specific-menu, var(--dsw-alias-bg-base, #ffffff)), var(--dsw-specific-menu, var(--dsw-alias-bg-base, #ffffff))), var(--dsw-alias-bg-base, #ffffff);
+  backdrop-filter: var(--dsw-menu-backdrop-filter, blur(18px));
+  -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter, blur(18px));
+  color: var(--dsw-alias-label-primary, #111827);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  box-shadow: var(--dsw-elevation-prominent, var(--dsw-shadow-lv3, 0 14px 36px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08)));
   padding: 13px 16px 15px;
   box-sizing: border-box;
   font-family: inherit;
@@ -2567,10 +4389,17 @@ var PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-card--cosmic {
-  border-color: rgba(167, 139, 250, 0.34);
+  border-color: rgba(124, 58, 237, 0.36);
+  box-shadow:
+    var(--dsw-elevation-prominent, 0 14px 36px rgba(15, 23, 42, 0.16)),
+    0 0 24px rgba(124, 58, 237, 0.16);
+}
+
+.dark .dsh-astra-card--cosmic {
+  border-color: rgba(167, 139, 250, 0.38);
   box-shadow:
     0 18px 44px rgba(0, 0, 0, 0.52),
-    0 0 28px rgba(139, 92, 246, 0.2),
+    0 0 28px rgba(139, 92, 246, 0.22),
     inset 0 1px 0 rgba(216, 180, 254, 0.14);
 }
 
@@ -2600,7 +4429,7 @@ var PERSISTENT_MODE_CSS = `
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: #8e929b;
+  color: var(--dsw-alias-label-secondary, #6b7280);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2609,12 +4438,17 @@ var PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-icon-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
-  color: #e5e7eb;
+  background: var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.06));
+  color: var(--dsw-alias-label-primary, #111827);
 }
 
 .dsh-astra-icon-btn--active {
-  background: rgba(139, 92, 246, 0.22);
+  background: rgba(124, 58, 237, 0.14);
+  color: #7c3aed;
+}
+
+.dark .dsh-astra-icon-btn--active {
+  background: rgba(139, 92, 246, 0.24);
   color: #c4b5fd;
 }
 
@@ -2638,7 +4472,7 @@ var PERSISTENT_MODE_CSS = `
   font-weight: 600;
   line-height: 1.25;
   letter-spacing: -0.01em;
-  color: #6bb6ff;
+  color: var(--dsw-alias-state-business-primary, #3b82f6);
   transition: color 0.2s ease;
   white-space: nowrap;
   overflow: hidden;
@@ -2646,16 +4480,19 @@ var PERSISTENT_MODE_CSS = `
   max-width: 100%;
 }
 
+.dark .dsh-astra-title {
+  color: #6bb6ff;
+}
+
 .dsh-astra-title--violet {
-  color: #b79cff;
-  text-shadow: 0 0 14px rgba(167, 139, 250, 0.35);
+  color: color-mix(in srgb, #8b5cf6 82%, var(--dsw-alias-label-primary, #111827));
 }
 
 .dsh-astra-subtitle {
   margin-top: 3px;
   font-size: 12.5px;
   line-height: 1.3;
-  color: #9ca3af;
+  color: var(--dsw-alias-label-secondary, #6b7280);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2676,16 +4513,16 @@ var PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-subtitle--btn:hover {
-  background: rgba(255, 255, 255, 0.07);
-  color: #e5e7eb;
+  background: var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.06));
+  color: var(--dsw-alias-label-primary, #111827);
 }
 
 .dsh-astra-subtitle--warn {
-  color: #cbd5e1;
+  color: var(--dsw-alias-label-primary, #334155);
 }
 
 .dsh-astra-subtitle--hold {
-  color: #ddd6fe;
+  color: color-mix(in srgb, #8b5cf6 80%, var(--dsw-alias-label-primary, #111827));
   font-weight: 500;
 }
 
@@ -2717,7 +4554,7 @@ var PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-slider-row:focus-visible .dsh-astra-track {
-  box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.65);
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.55);
 }
 
 .dsh-astra-slider-row--disabled {
@@ -2741,12 +4578,50 @@ var PERSISTENT_MODE_CSS = `
   top: 0;
   width: 224px;
   height: 44px;
+  corner-shape: round;
   border-radius: 999px;
-  background: #303137;
+  background: var(--dsw-alias-bg-module-platform, #e6e8ee);
   overflow: hidden;
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.08),
+    inset 0 0 0 1px var(--dsw-alias-border-l1, rgba(15, 23, 42, 0.07));
+}
+
+.dark .dsh-astra-track {
+  background: #2e3038;
   box-shadow:
     inset 0 1px 3px rgba(0, 0, 0, 0.48),
     inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* Circular socket behind \u221E orb so the white orb reads crisply on Light Mode cards */
+.dsh-astra-orb-well {
+  position: absolute;
+  left: 236px;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  corner-shape: round;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-module-platform, #e6e8ee);
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.08),
+    inset 0 0 0 1px var(--dsw-alias-border-l1, rgba(15, 23, 42, 0.07));
+  pointer-events: none;
+  transition: box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.dark .dsh-astra-orb-well {
+  background: #2e3038;
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.48),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.dsh-astra-orb-well--violet {
+  box-shadow:
+    0 0 12px rgba(124, 58, 237, 0.28),
+    inset 0 0 0 1.5px rgba(139, 92, 246, 0.42);
 }
 
 .dsh-astra-blue-fill {
@@ -2754,9 +4629,14 @@ var PERSISTENT_MODE_CSS = `
   left: 0;
   top: 0;
   bottom: 0;
+  corner-shape: round;
   border-radius: 999px;
+  background: linear-gradient(90deg, #4b7cf8 0%, #5c8dff 58%, #74a4ff 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+.dark .dsh-astra-blue-fill {
   background: linear-gradient(90deg, #0d7dff 0%, #2494ff 65%, #3ea5ff 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .dsh-astra-smooth {
@@ -2766,6 +4646,7 @@ var PERSISTENT_MODE_CSS = `
 .dsh-astra-cosmic-fill {
   position: absolute;
   inset: 0;
+  corner-shape: round;
   border-radius: 999px;
   background: linear-gradient(90deg, #3c7cff 0%, #6b54ff 42%, #9a54ff 76%, #bf6bff 100%);
   transition: opacity 0.22s ease, background 0.35s ease;
@@ -2776,7 +4657,7 @@ var PERSISTENT_MODE_CSS = `
   background: linear-gradient(90deg, #3b1e73 0%, #5731a6 50%, #44227d 100%);
   box-shadow:
     inset 0 0 16px rgba(167, 139, 250, 0.32),
-    inset 0 0 0 1px rgba(196, 181, 253, 0.22);
+    inset 0 0 0 1px rgba(196, 181, 253, 0.24);
 }
 
 .dsh-astra-stars {
@@ -2801,14 +4682,17 @@ var PERSISTENT_MODE_CSS = `
   top: 50%;
   width: 5px;
   height: 5px;
+  corner-shape: round;
   border-radius: 999px;
   transform: translate(-50%, -50%);
-  background: rgba(255, 255, 255, 0.26);
-  transition: background-color 0.16s ease;
+  background: var(--dsw-alias-label-tertiary, rgba(128, 128, 128, 0.45));
+  opacity: 0.55;
+  transition: background-color 0.16s ease, opacity 0.16s ease;
 }
 
 .dsh-astra-dot--filled {
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.78);
+  opacity: 1;
 }
 
 /* Liquid Gooey Metaball Layer */
@@ -2820,7 +4704,11 @@ var PERSISTENT_MODE_CSS = `
   height: 44px;
   pointer-events: none;
   overflow: visible;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.32));
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.18)) drop-shadow(0 0 1px rgba(15, 23, 42, 0.16));
+}
+
+.dark .dsh-astra-goo-svg {
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.36));
 }
 
 .dsh-astra-thumb-smooth {
@@ -2836,9 +4724,10 @@ var PERSISTENT_MODE_CSS = `
   height: 44px;
   padding: 0;
   border: none;
+  corner-shape: round;
   border-radius: 999px;
   background: transparent;
-  color: #2c2d33;
+  color: #334155;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2877,9 +4766,9 @@ var PERSISTENT_MODE_CSS = `
   height: 26px;
   padding: 0 9px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.06);
-  color: #e5e7eb;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.12));
+  background: var(--dsw-alias-bg-module-platform, rgba(15, 23, 42, 0.04));
+  color: var(--dsw-alias-label-primary, #1f2937);
   font-size: 11.5px;
   font-weight: 500;
   font-family: inherit;
@@ -2888,29 +4777,35 @@ var PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-chip-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.08));
 }
 
 .dsh-astra-chip-btn--violet {
+  background: rgba(124, 58, 237, 0.14);
+  border-color: rgba(124, 58, 237, 0.36);
+  color: #6d28d9;
+}
+
+.dark .dsh-astra-chip-btn--violet {
   background: rgba(139, 92, 246, 0.26);
   border-color: rgba(167, 139, 250, 0.45);
   color: #ede9fe;
 }
 
 .dsh-astra-chip-btn--danger {
-  border-color: rgba(248, 113, 113, 0.4);
-  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.36);
+  color: var(--dsw-alias-state-error-primary, #dc2626);
 }
 
 .dsh-astra-chip-btn--danger:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.16);
+  background: rgba(239, 68, 68, 0.12);
 }
 
 /* Collapsible Model & Budget Drawers inside Astra Card */
 .dsh-astra-drawer {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  border-top: 1px solid var(--dsw-alias-border-l1, rgba(15, 23, 42, 0.09));
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2919,23 +4814,23 @@ var PERSISTENT_MODE_CSS = `
 .dsh-astra-drawer-title {
   font-size: 11.5px;
   font-weight: 600;
-  color: #9ca3af;
+  color: var(--dsw-alias-label-secondary, #6b7280);
 }
 
 .dsh-astra-drawer-label {
   display: block;
   font-size: 11px;
   font-weight: 600;
-  color: #9ca3af;
+  color: var(--dsw-alias-label-secondary, #6b7280);
   margin-bottom: 5px;
 }
 
 .dsh-astra-model-list {
-  max-height: 210px;
+  max-height: 230px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   padding-right: 2px;
 }
 
@@ -2948,10 +4843,9 @@ var PERSISTENT_MODE_CSS = `
 .dsh-astra-model-provider {
   font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: #71717a;
-  padding: 2px 6px;
+  letter-spacing: 0.02em;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
+  padding: 4px 7px 2px;
 }
 
 .dsh-astra-model-item {
@@ -2962,10 +4856,10 @@ var PERSISTENT_MODE_CSS = `
   width: 100%;
   padding: 6px 8px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-md, 8px);
   background: transparent;
-  color: #e5e7eb;
-  font-size: 12px;
+  color: var(--dsw-alias-label-primary, #111827);
+  font-size: 12.5px;
   font-family: inherit;
   text-align: left;
   cursor: pointer;
@@ -2973,13 +4867,18 @@ var PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-model-item:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.06));
 }
 
 .dsh-astra-model-item--selected {
+  background: rgba(77, 107, 254, 0.1);
+  color: var(--dsw-alias-state-business-primary, #3b66f5);
+  font-weight: 600;
+}
+
+.dark .dsh-astra-model-item--selected {
   background: rgba(139, 92, 246, 0.22);
   color: #ddd6fe;
-  font-weight: 600;
 }
 
 .dsh-astra-model-name {
@@ -2989,19 +4888,26 @@ var PERSISTENT_MODE_CSS = `
   min-width: 0;
 }
 
+.dsh-astra-model-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
 .dsh-astra-model-tiers {
   flex: none;
   font-size: 10.5px;
-  color: #9ca3af;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
   padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--dsw-alias-bg-module-platform, rgba(15, 23, 42, 0.05));
 }
 
 .dsh-astra-empty {
   font-size: 12px;
-  color: #9ca3af;
-  padding: 6px 2px;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
+  padding: 8px 6px;
 }
 
 .dsh-astra-presets {
@@ -3013,9 +4919,9 @@ var PERSISTENT_MODE_CSS = `
 .dsh-astra-preset-btn {
   height: 26px;
   border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
-  color: #e5e7eb;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.12));
+  background: var(--dsw-alias-bg-module-platform, rgba(15, 23, 42, 0.04));
+  color: var(--dsw-alias-label-primary, #1f2937);
   font-size: 11.5px;
   font-weight: 500;
   font-family: inherit;
@@ -3024,15 +4930,25 @@ var PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-preset-btn:hover {
-  border-color: rgba(167, 139, 250, 0.65);
+  border-color: rgba(124, 58, 237, 0.55);
+  color: #7c3aed;
+}
+
+.dark .dsh-astra-preset-btn:hover {
   color: #ddd6fe;
 }
 
 .dsh-astra-preset-btn--selected {
+  background: rgba(124, 58, 237, 0.16);
+  border-color: #8b5cf6;
+  color: #6d28d9;
+  font-weight: 600;
+}
+
+.dark .dsh-astra-preset-btn--selected {
   background: rgba(139, 92, 246, 0.28);
   border-color: #a78bfa;
   color: #f5f3ff;
-  font-weight: 600;
 }
 
 .dsh-astra-grid-2 {
@@ -3047,9 +4963,9 @@ var PERSISTENT_MODE_CSS = `
   height: 28px;
   padding: 0 8px;
   border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.06);
-  color: #f3f4f6;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.14));
+  background: var(--dsw-alias-bg-module-platform, rgba(15, 23, 42, 0.04));
+  color: var(--dsw-alias-label-primary, #111827);
   font-size: 12px;
   font-family: inherit;
 }
@@ -3059,14 +4975,14 @@ var PERSISTENT_MODE_CSS = `
   align-items: flex-start;
   gap: 7px;
   font-size: 11.5px;
-  color: #d1d5db;
+  color: var(--dsw-alias-label-primary, #374151);
   cursor: pointer;
 }
 
 .dsh-astra-check-hint {
   display: block;
   font-size: 10.5px;
-  color: #9ca3af;
+  color: var(--dsw-alias-label-tertiary, #6b7280);
   margin-top: 2px;
 }
 
@@ -3419,13 +5335,20 @@ function mountPersistentStyles() {
 }
 
 // src/client/index.tsx
-var import_jsx_runtime5 = require("react/jsx-runtime");
+var import_jsx_runtime6 = require("react/jsx-runtime");
 var inject = ["slots"];
-function ToggleSlotAdapter({ sessionId, store, getLocale, modelBridge }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
-    PersistentTogglePill,
+function ModelSeatSlotAdapter({
+  sessionId,
+  locked,
+  store,
+  getLocale,
+  modelBridge
+}) {
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+    AstraModelEffortSeat,
     {
       sessionId,
+      locked,
       store,
       locale: getLocale(),
       modelBridge
@@ -3436,7 +5359,7 @@ function DockSlotAdapter({ sessionId, store, getLocale, inputActions }) {
   const onSelectOption = typeof inputActions?.setDraft === "function" ? (optionText) => {
     inputActions.setDraft(optionText);
   } : void 0;
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
     PersistentStatusDock,
     {
       sessionId,
@@ -3447,7 +5370,7 @@ function DockSlotAdapter({ sessionId, store, getLocale, inputActions }) {
   );
 }
 function SettingsSlotAdapter({ store, getLocale }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
     PersistentSettingsSection,
     {
       store,
@@ -3456,7 +5379,7 @@ function SettingsSlotAdapter({ store, getLocale }) {
   );
 }
 function SettingsIconAdapter({ size }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
     "span",
     {
       "aria-hidden": true,
@@ -3484,65 +5407,88 @@ function resolveClientLocale(ctx) {
   }
 }
 var DIRECTORY_OPTIONAL_SERVICES = ["remote", "remote.session", "remote.models", "remote.subagents"];
+function resolveUiPrimitives() {
+  try {
+    const mod = require("@deepseek-ai/dsh-client-ui-primitives");
+    if (mod && typeof mod.Button !== "undefined" && typeof mod.Switch !== "undefined" && typeof mod.Menu !== "undefined") {
+      return mod;
+    }
+  } catch {
+  }
+  try {
+    const mod = require("@deepseek-ai/dsh-client-ui-primitives/client");
+    if (mod && typeof mod.Button !== "undefined") return mod;
+  } catch {
+  }
+  return null;
+}
 function apply(ctx) {
   const getLocale = () => resolveClientLocale(ctx);
   const store = new PersistentClientStore({ getLocale });
   const disposeStyles = mountPersistentStyles();
-  let modelScope = null;
   ctx.effect(() => () => {
-    modelScope = null;
     store.dispose();
     disposeStyles();
   }, "persistent-mode-client: store and styles");
+  const registerModelSeat = (scope) => {
+    const getter = scope.get;
+    const models = getter?.call(scope, "modelDirectories");
+    const sessions = getter?.call(scope, "sessions");
+    const supportsSubagentModel = typeof getter?.call(scope, "remote.subagents")?.selectModelByUser === "function";
+    const bridgeCache = /* @__PURE__ */ new WeakMap();
+    scope.slots.inject("conversation.input.model", () => scope.slots.register({
+      name: "conversation.input.model",
+      priority: -100,
+      inject: (sessionId) => {
+        let modelBridge;
+        if (models && typeof models.directoryFor === "function") {
+          try {
+            const address = sessions?.subagentAddress?.(sessionId);
+            const available = address === void 0 || address?.mode === "continuable" && supportsSubagentModel;
+            const directory = models.directoryFor(sessionId);
+            const cached = bridgeCache.get(directory);
+            if (cached) {
+              modelBridge = cached;
+            } else {
+              modelBridge = createSessionModelBridge(directory, available, getLocale);
+              bridgeCache.set(directory, modelBridge);
+            }
+          } catch {
+            modelBridge = void 0;
+          }
+        }
+        return {
+          sessionId,
+          store,
+          getLocale,
+          modelBridge
+        };
+      }
+    }, ModelSeatSlotAdapter));
+  };
   if (typeof ctx.inject === "function") {
     try {
-      ctx.inject(["modelDirectories"], (scope) => {
+      ctx.inject(["slots", "modelDirectories", "sessions"], (scope) => {
         const getter = scope.get;
         const extra = typeof getter === "function" ? DIRECTORY_OPTIONAL_SERVICES.filter((s) => getter.call(scope, s) !== void 0) : [];
         if (extra.length === 0) {
-          modelScope = scope;
-          scope.effect?.(() => () => {
-            if (modelScope === scope) modelScope = null;
-          });
+          registerModelSeat(scope);
           return;
         }
-        scope.inject(extra, (fullScope) => {
-          modelScope = fullScope;
-          fullScope.effect?.(() => () => {
-            if (modelScope === fullScope) modelScope = null;
-          });
-        });
+        scope.inject(extra, registerModelSeat);
+      });
+    } catch {
+    }
+    try {
+      ctx.inject(["slots", "configForms", "remote", "remote.settings"], (arScope) => {
+        const ui = resolveUiPrimitives();
+        if (!ui) return;
+        const plugin = createClientPlugin(React, policy_exports, ui);
+        plugin.apply(arScope);
       });
     } catch {
     }
   }
-  const resolveModelBridge = (sessionId) => {
-    if (!modelScope) return void 0;
-    try {
-      const getter = modelScope.get;
-      const models = getter?.call(modelScope, "modelDirectories");
-      if (!models || typeof models.directoryFor !== "function") return void 0;
-      const sessions = ctx.get?.("sessions");
-      const address = sessions?.subagentAddress?.(sessionId);
-      const supportsSubagentModel = typeof getter?.call(modelScope, "remote.subagents")?.selectModelByUser === "function";
-      const available = address === void 0 || address?.mode === "continuable" && supportsSubagentModel;
-      const directory = models.directoryFor(sessionId);
-      return createSessionModelBridge(directory, available, getLocale);
-    } catch {
-      return void 0;
-    }
-  };
-  ctx.slots.inject("conversation.input.right", () => ctx.slots.register({
-    name: "conversation.input.right",
-    id: "persistent-mode",
-    order: 20,
-    inject: (sessionId) => ({
-      sessionId,
-      store,
-      getLocale,
-      modelBridge: resolveModelBridge(sessionId)
-    })
-  }, ToggleSlotAdapter));
   ctx.slots.inject("conversation.input.dock", () => ctx.slots.register({
     name: "conversation.input.dock",
     id: "persistent-mode",

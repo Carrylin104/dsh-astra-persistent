@@ -1,7 +1,7 @@
 {
   "name": "dsh-astra-persistent",
-  "version": "0.2.0",
-  "description": "GPT-6.3 Astra style Persistent Mode plugin for DeepSeek Harness (DSH) — autonomous long-horizon agent loop with clock budget, checkpoints, self-audit finish gate, recovery guardrails, slash commands, and Web UI.",
+  "version": "0.3.0",
+  "description": "All-in-one GPT-6.3 Astra Persistent Mode + Auto-Reasoning plugin for DeepSeek Harness (DSH) — theme-following embedded reasoning & Persistent cosmic metaball slider, automatic mainstream model reasoning configuration, upstream effort sync, autonomous long-horizon loop, and Web UI.",
   "author": {
     "name": "Carryli",
     "url": "https://github.com/Carrylin104"
@@ -37,6 +37,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./auto-reasoning": {
+      "types": "./dist/auto-reasoning/index.d.ts",
+      "default": "./dist/auto-reasoning/index.js"
     },
     "./client": {
       "types": "./dist/client/index.d.cts",
@@ -76,6 +80,7 @@
     "client": {
       "platform": "web",
       "inject": [
+        "@deepseek-ai/dsh-api-remotes",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-model-selection",
@@ -88,7 +93,7 @@
       "preferred": "npm",
       "npm": "dsh-astra-persistent",
       "git": "https://github.com/Carrylin104/dsh-astra-persistent.git",
-      "tarball": "https://github.com/Carrylin104/dsh-astra-persistent/releases/download/v0.2.0/dsh-astra-persistent-0.2.0.tgz"
+      "tarball": "https://github.com/Carrylin104/dsh-astra-persistent/releases/download/v0.3.0/dsh-astra-persistent-0.3.0.tgz"
     },
     "compatibility": {
       "dsh": ">=0.2.0-alpha.0",
@@ -104,19 +109,43 @@
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.0",
     "@deepseek-ai/dsh-agent": ">=0.2.0-alpha.0",
+    "@deepseek-ai/dsh-client-ui-primitives": ">=0.2.0-alpha.0",
     "@deepseek-ai/dsh-commands": ">=0.2.0-alpha.0",
+    "@deepseek-ai/dsh-credentials": ">=0.2.0-alpha.0",
     "@deepseek-ai/dsh-host-webserver": ">=0.2.0-alpha.0",
+    "@deepseek-ai/dsh-launch-environment": ">=0.2.0-alpha.0",
+    "@deepseek-ai/dsh-llm-pi-ai": ">=0.2.0-alpha.0",
     "@deepseek-ai/dsh-session": ">=0.2.0-alpha.0",
     "@deepseek-ai/dsh-system-prompt": ">=0.2.0-alpha.0",
     "@deepseek-ai/dsh-tools": ">=0.2.0-alpha.0",
+    "@deepseek-ai/dsh-typert-protocol": ">=0.2.0-alpha.0",
+    "@deepseek-ai/schemastery": ">=3.18.0 <4",
     "react": "^18.0.0 || ^19.0.0",
     "react-dom": "^18.0.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-client-ui-primitives": {
+      "optional": true
+    },
     "@deepseek-ai/dsh-commands": {
       "optional": true
     },
+    "@deepseek-ai/dsh-credentials": {
+      "optional": true
+    },
     "@deepseek-ai/dsh-host-webserver": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-launch-environment": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-llm-pi-ai": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-typert-protocol": {
+      "optional": true
+    },
+    "@deepseek-ai/schemastery": {
       "optional": true
     },
     "react": {

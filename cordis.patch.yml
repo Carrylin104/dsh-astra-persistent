@@ -1,10 +1,11 @@
 # DeepSeek Harness (DSH) bundle patch for dsh-astra-persistent
+# All-in-one bundle: GPT-6.3 Astra Persistent Mode + Auto-Reasoning reconciler
+# & upstream capability sync + Theme-following embedded reasoning/Persistent slider.
+#
 # Install via:
 #   dsh plugin --profile web add dsh-astra-persistent
 # Or from GitHub:
 #   dsh plugin --profile web add github:Carrylin104/dsh-astra-persistent
-# Or test directly via:
-#   npx @deepseek-ai/dsh@latest web --patch ./cordis.patch.yml
 
 - insert:
     - id: persistent-mode
@@ -23,3 +24,5 @@
         maxRetryDelayMs: 120000
         resumeOnStartup: false
         enableBrowserNotifications: true
+    - id: auto-reasoning
+      name: dsh-astra-persistent/auto-reasoning

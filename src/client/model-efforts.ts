@@ -11,6 +11,8 @@
  * or the active model exposes no reasoning-effort tiers.
  */
 
+import { modelRule } from '../auto-reasoning/model-rules.js';
+import { levelsFromEfforts } from '../auto-reasoning/policy.js';
 import { translate, type PersistentLocale } from '../shared/i18n.ts';
 
 export interface ModelEffortOption {
@@ -23,18 +25,24 @@ export interface ModelCatalogChoice {
   readonly providerName: string;
   readonly modelId: string;
   readonly modelName: string;
+  readonly description?: string;
   readonly efforts: readonly ModelEffortOption[];
   readonly defaultEffort?: string;
+  /** Whether DSH's live catalog exposed reasoning metadata for this model. */
+  readonly hasLiveReasoning?: boolean;
 }
 
 export interface SessionModelSnapshot {
   readonly available: boolean;
   readonly loading: boolean;
+  readonly status: string;
+  readonly error: string | null;
   readonly current: {
     readonly provider: string;
     readonly model: string;
     readonly reasoningEffort?: string;
   } | null;
+  readonly retainedEffort?: string;
   readonly activeChoice: ModelCatalogChoice | null;
   readonly choices: readonly ModelCatalogChoice[];
 }
@@ -133,6 +141,30 @@ export function inferMainstreamEfforts(
   modelId: string,
   locale: PersistentLocale,
 ): { efforts: ModelEffortOption[]; defaultEffort?: string } | null {
+  // Prefer the unified auto-reasoning 67-model / 14-brand rules table first
+  try {
+    const rule = modelRule({}, { id: modelId });
+    if (rule && rule.efforts && typeof rule.efforts === 'object') {
+      const levels = levelsFromEfforts(rule.efforts);
+      if (levels.length > 0) {
+        const defaultEffort = levels.includes('medium')
+          ? 'medium'
+          : levels.includes('high')
+            ? 'high'
+            : levels[Math.floor(levels.length / 2)];
+        return {
+          efforts: levels.map(id => ({
+            id,
+            label: formatEffortLabel(id, locale),
+          })),
+          defaultEffort,
+        };
+      }
+    }
+  } catch {
+    /* fall back to regex table below */
+  }
+
   const match = MAINSTREAM_FALLBACK_PROFILES.find(profile => profile.pattern.test(modelId));
   if (!match) return null;
   return {
@@ -144,6 +176,14 @@ export function inferMainstreamEfforts(
   };
 }
 
+const OFF_HIDDEN_PROVIDERS = new Set(['deepseek-account', 'deepseek-official']);
+
+function providerRank(id: string): number {
+  if (id === 'deepseek-account') return 0;
+  if (id === 'deepseek-official') return 1;
+  return 2;
+}
+
 /**
  * Raw shape returned by DSH's `modelDirectories.directoryFor(sessionId).store`.
  * Typed structurally so the client works cleanly across DSH 0.2.x and 0.3.x
@@ -152,19 +192,22 @@ export function inferMainstreamEfforts(
 interface RawModelDirectoryStore {
   getSnapshot(): {
     current?: { provider: string; model: string; reasoningEffort?: string } | null;
+    retainedEffort?: string;
     groups?: readonly {
       id: string;
       name?: string;
       models?: readonly {
         id: string;
         name?: string;
+        description?: string;
         reasoning?: {
-          efforts?: readonly { id: string; label?: string }[];
+          efforts?: readonly { id: string; name?: string; label?: string }[];
           defaultEffort?: string;
         } | null;
       }[];
     }[];
     status?: string;
+    error?: string | null;
   };
   subscribe(listener: () => void): () => void;
 }
@@ -178,6 +221,8 @@ interface RawModelDirectory {
 const EMPTY_SNAPSHOT: SessionModelSnapshot = {
   available: false,
   loading: false,
+  status: 'idle',
+  error: null,
   current: null,
   activeChoice: null,
   choices: [],
@@ -207,30 +252,38 @@ export function createSessionModelBridge(
     const locale = getLocale();
     if (raw === cachedRaw && locale === cachedLocale) return cachedSnap;
 
-    const groups = Array.isArray(raw?.groups) ? raw.groups : [];
+    const rawGroups = Array.isArray(raw?.groups) ? raw.groups : [];
+    const orderedGroups = [...rawGroups].sort((a, b) => providerRank(a.id) - providerRank(b.id));
     const choices: ModelCatalogChoice[] = [];
 
-    for (const group of groups) {
+    for (const group of orderedGroups) {
       if (!group || typeof group.id !== 'string') continue;
-      const providerName = typeof group.name === 'string' && group.name.trim() ? group.name.trim() : group.id;
+      const providerName = group.id === 'deepseek-account'
+        ? (locale === 'zh' ? 'DeepSeek 账号' : 'DeepSeek Account')
+        : (typeof group.name === 'string' && group.name.trim() ? group.name.trim() : group.id);
       const models = Array.isArray(group.models) ? group.models : [];
       for (const model of models) {
         if (!model || typeof model.id !== 'string') continue;
         const modelName = typeof model.name === 'string' && model.name.trim() ? model.name.trim() : model.id;
-        const rawEfforts: readonly { id: string; label?: string }[] = Array.isArray(model.reasoning?.efforts)
+        const rawEfforts: readonly { id: string; name?: string; label?: string }[] = Array.isArray(model.reasoning?.efforts)
           ? model.reasoning.efforts
           : [];
 
         let efforts: ModelEffortOption[];
         let defaultEffort = model.reasoning?.defaultEffort;
+        const hasLiveReasoning = model.reasoning !== undefined && model.reasoning !== null;
 
         if (rawEfforts.length > 0) {
+          const hidesOff = OFF_HIDDEN_PROVIDERS.has(group.id);
           efforts = rawEfforts
-            .filter((e): e is { id: string; label?: string } => Boolean(e && typeof e.id === 'string'))
+            .filter((e): e is { id: string; name?: string; label?: string } => Boolean(e && typeof e.id === 'string'))
+            .filter((e) => !hidesOff || e.id !== 'off' || e.id === defaultEffort)
             .map((e) => ({
               id: e.id,
-              label: formatEffortLabel(e.id, locale, e.label),
+              label: formatEffortLabel(e.id, locale, e.name ?? e.label),
             }));
+        } else if (hasLiveReasoning) {
+          efforts = [];
         } else {
           const inferred = inferMainstreamEfforts(model.id, locale);
           efforts = inferred?.efforts ?? [];
@@ -244,8 +297,10 @@ export function createSessionModelBridge(
           providerName,
           modelId: model.id,
           modelName,
+          description: typeof model.description === 'string' ? model.description : undefined,
           efforts,
           defaultEffort,
+          hasLiveReasoning,
         });
       }
     }
@@ -272,13 +327,17 @@ export function createSessionModelBridge(
         modelName: current.model,
         efforts: inferred?.efforts ?? [],
         defaultEffort: inferred?.defaultEffort,
+        hasLiveReasoning: false,
       };
     }
 
     const nextSnap: SessionModelSnapshot = {
       available: true,
       loading: raw?.status === 'loading' || raw?.status === 'selecting',
+      status: raw?.status ?? 'idle',
+      error: typeof raw?.error === 'string' ? raw.error : null,
       current,
+      retainedEffort: typeof raw?.retainedEffort === 'string' ? raw.retainedEffort : undefined,
       activeChoice,
       choices,
     };

@@ -47,12 +47,24 @@ export interface PersistentTogglePillProps {
   readonly store: PersistentClientStore;
   readonly locale: PersistentLocale;
   readonly modelBridge?: SessionModelBridge;
+  /**
+   * `'standalone'` renders the classic `∞` pill; `'effort-pill'` renders the
+   * inline reasoning-effort / Persistent pill embedded right beside the model
+   * name inside `conversation.input.model`.
+   */
+  readonly variant?: 'standalone' | 'effort-pill';
+  readonly disabled?: boolean;
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
 }
 
 const FALLBACK_MODEL_SNAPSHOT = {
   available: false,
   loading: false,
+  status: 'idle',
+  error: null,
   current: null,
+  retainedEffort: undefined,
   activeChoice: null,
   choices: [],
 } as const;
@@ -62,6 +74,10 @@ export function PersistentTogglePill({
   store,
   locale,
   modelBridge,
+  variant = 'standalone',
+  disabled = false,
+  open: controlledOpen,
+  onOpenChange,
 }: PersistentTogglePillProps) {
   const state = usePersistentSession(store, sessionId);
   const config = usePersistentConfig(store);
@@ -77,7 +93,15 @@ export function PersistentTogglePill({
     () => (modelBridge ? modelBridge.getSnapshot() : FALLBACK_MODEL_SNAPSHOT),
   );
 
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : uncontrolledOpen;
+  const setOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === 'function' ? next(open) : next;
+    if (controlledOpen === undefined) {
+      setUncontrolledOpen(resolved);
+    }
+    onOpenChange?.(resolved);
+  }, [open, controlledOpen, onOpenChange]);
   const [drawerMode, setDrawerMode] = useState<'none' | 'tune' | 'models'>('none');
   const [durationMinutes, setDurationMinutes] = useState<number>(config.defaultDurationMinutes);
   const [maxTurns, setMaxTurns] = useState<number>(config.maxTurns);
@@ -126,12 +150,25 @@ export function PersistentTogglePill({
 
   useLayoutEffect(() => {
     if (!open || !triggerRef.current) return;
-    const rect = triggerRef.current.getBoundingClientRect();
-    const popWidth = 312;
-    const left = Math.max(12, Math.min(window.innerWidth - popWidth - 12, rect.right - popWidth));
-    const bottom = Math.max(12, window.innerHeight - rect.top + 10);
-    setCoords({ bottom, left });
-  }, [open, drawerMode]);
+    const syncPosition = () => {
+      const el = triggerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const popWidth = 312;
+      const left = Math.max(12, Math.min(window.innerWidth - popWidth - 12, rect.right - popWidth));
+      const bottom = Math.max(12, window.innerHeight - rect.top + 10);
+      setCoords(prev => (Math.abs(prev.bottom - bottom) < 0.5 && Math.abs(prev.left - left) < 0.5 ? prev : { bottom, left }));
+    };
+    syncPosition();
+    const rafId = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(syncPosition) : 0;
+    window.addEventListener('resize', syncPosition);
+    window.addEventListener('scroll', syncPosition, true);
+    return () => {
+      if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', syncPosition);
+      window.removeEventListener('scroll', syncPosition, true);
+    };
+  }, [open, drawerMode, state.status]);
 
   useEffect(() => {
     if (!open) return;
@@ -355,16 +392,39 @@ export function PersistentTogglePill({
     };
   })();
 
-  const pillClass = [
-    'dsh-pm-pill',
-    state.status === 'paused_need_input' || state.phase === 'wrapping_up'
-      ? 'dsh-pm-pill--warn'
-      : state.status === 'stopped_circuit_breaker'
-        ? 'dsh-pm-pill--error'
-        : active
-          ? 'dsh-pm-pill--active'
-          : '',
-  ].filter(Boolean).join(' ');
+  const activeEffortLabel = (() => {
+    if (hasModelEfforts && activeChoice) {
+      const stop = sliderStops[selectedStopIndex];
+      return stop?.label;
+    }
+    return modelSnap.retainedEffort;
+  })();
+
+  const isEffortPill = variant === 'effort-pill';
+
+  const pillClass = isEffortPill
+    ? [
+        'dsh-astra-effort-pill',
+        state.status === 'paused_need_input' || state.phase === 'wrapping_up'
+          ? 'dsh-astra-effort-pill--warn'
+          : state.status === 'stopped_circuit_breaker'
+            ? 'dsh-astra-effort-pill--error'
+            : active
+              ? 'dsh-astra-effort-pill--active'
+              : !activeEffortLabel
+                ? 'dsh-astra-effort-pill--neutral'
+                : '',
+      ].filter(Boolean).join(' ')
+    : [
+        'dsh-pm-pill',
+        state.status === 'paused_need_input' || state.phase === 'wrapping_up'
+          ? 'dsh-pm-pill--warn'
+          : state.status === 'stopped_circuit_breaker'
+            ? 'dsh-pm-pill--error'
+            : active
+              ? 'dsh-pm-pill--active'
+              : '',
+      ].filter(Boolean).join(' ');
 
   const pillLabel = (() => {
     if (state.status === 'armed') {
@@ -689,21 +749,38 @@ export function PersistentTogglePill({
       )
     : null;
 
+  const triggerTitle = active
+    ? t('pill.activeTitle')
+    : isEffortPill && activeEffortLabel
+      ? t('astra.effortPillAria', { label: activeEffortLabel })
+      : t('pill.enableTitle');
+
   return (
     <>
       <button
         ref={triggerRef}
         type="button"
         className={pillClass}
+        disabled={disabled}
         aria-pressed={active}
         aria-expanded={open}
-        title={active ? t('pill.activeTitle') : t('pill.enableTitle')}
+        aria-label={triggerTitle}
+        title={triggerTitle}
         data-persistent-toggle
+        data-astra-effort-trigger={isEffortPill ? '' : undefined}
         onClick={() => setOpen(v => !v)}
       >
         {isRunning && <span className="dsh-pm-dot dsh-pm-dot--pulse" aria-hidden />}
-        <span className="dsh-pm-infinity" aria-hidden>∞</span>
-        {pillLabel && <span className="dsh-pm-mono">{pillLabel}</span>}
+        {(!isEffortPill || active || !activeEffortLabel) && (
+          <span className="dsh-pm-infinity" aria-hidden>∞</span>
+        )}
+        {active && pillLabel ? (
+          <span className="dsh-pm-mono">{pillLabel}</span>
+        ) : isEffortPill && activeEffortLabel ? (
+          <span>{activeEffortLabel}</span>
+        ) : pillLabel ? (
+          <span className="dsh-pm-mono">{pillLabel}</span>
+        ) : null}
       </button>
       {popoverNode}
     </>

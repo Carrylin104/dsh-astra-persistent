@@ -1,15 +1,21 @@
 /**
  * Browser client entry (`dsh-astra-persistent/client`).
- * Registers UI components into DSH's typed slot system:
- * - `conversation.input.right` -> GPT-6.3 Astra style `∞` toggle pill + cosmic metaball slider
- * - `conversation.input.dock`  -> Live countdown, phase, checkpoints & controls dock
- * - `settings.section` + `settings.section.icon` -> Settings & active sessions panel
  *
- * Optionally attaches to DSH's `modelDirectories` service so the GPT-6.3 Astra
- * slider reads & switches reasoning effort across all mainstream models
- * configured in DSH, while cleanly falling back when `modelDirectories` is absent.
+ * Unified client plugin combining:
+ * 1. `conversation.input.model` (priority: -100) -> Embedded `[Model ▾] [Effort / ∞]`
+ *    seat with theme-following model picker & GPT-6.3 Astra liquid metaball +
+ *    cosmic starfield reasoning/Persistent slider. Replaces native ModelSelect
+ *    and cleanly signals `dsh-claude-style` to hand back the model seat.
+ * 2. `conversation.input.dock` -> Live Persistent Mode countdown, phase,
+ *    checkpoints & controls dock.
+ * 3. `settings.section` (`id: 'reasoning'`, order: 15) -> Integrated
+ *    `dsh-auto-reasoning` Settings page (auto-config, 67 mainstream model
+ *    templates, protocol templates, custom effort checkboxes, upstream sync).
+ * 4. `settings.section` (`id: 'persistent-mode'`, order: 85) + icon ->
+ *    Persistent Mode settings & active sessions overview.
  */
 
+import * as React from 'react';
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-client-locale/client';
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client';
@@ -18,8 +24,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client';
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client';
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
+import { createClientPlugin as createAutoReasoningClientPlugin } from '../auto-reasoning/client-source.js';
+import * as autoReasoningPolicy from '../auto-reasoning/policy.js';
 import { detectBrowserLocale, translate, type PersistentLocale } from '../shared/i18n.ts';
 import { AstraCosmicSlider } from './components/AstraCosmicSlider.tsx';
+import { AstraModelEffortSeat } from './components/AstraModelEffortSeat.tsx';
 import { PersistentSettingsSection } from './components/PersistentSettingsSection.tsx';
 import { PersistentStatusDock } from './components/PersistentStatusDock.tsx';
 import { PersistentTogglePill } from './components/PersistentTogglePill.tsx';
@@ -29,6 +38,7 @@ import { mountPersistentStyles } from './styles.ts';
 
 export { PersistentClientStore } from './store.ts';
 export { AstraCosmicSlider } from './components/AstraCosmicSlider.tsx';
+export { AstraModelEffortSeat } from './components/AstraModelEffortSeat.tsx';
 export { PersistentTogglePill } from './components/PersistentTogglePill.tsx';
 export { PersistentStatusDock } from './components/PersistentStatusDock.tsx';
 export { PersistentSettingsSection } from './components/PersistentSettingsSection.tsx';
@@ -36,7 +46,7 @@ export { createSessionModelBridge, formatEffortLabel, inferMainstreamEfforts } f
 
 export const inject = ['slots'] as const;
 
-interface ToggleInjected {
+interface ModelSeatInjected {
   readonly sessionId: SessionId;
   readonly store: PersistentClientStore;
   readonly getLocale: () => PersistentLocale;
@@ -54,15 +64,22 @@ interface RootInjected {
   readonly getLocale: () => PersistentLocale;
 }
 
-type ToggleSlotProps = PropsRuntime<'conversation.input.right'> & InjectFace<ToggleInjected>;
+type ModelSeatSlotProps = PropsRuntime<'conversation.input.model'> & InjectFace<ModelSeatInjected>;
 type DockSlotProps = PropsRuntime<'conversation.input.dock'> & InjectFace<SessionInjected>;
 type SettingsSlotProps = PropsRuntime<'settings.section'> & InjectFace<RootInjected>;
 type SettingsIconSlotProps = PropsRuntime<'settings.section.icon'>;
 
-function ToggleSlotAdapter({ sessionId, store, getLocale, modelBridge }: ToggleSlotProps) {
+function ModelSeatSlotAdapter({
+  sessionId,
+  locked,
+  store,
+  getLocale,
+  modelBridge,
+}: ModelSeatSlotProps) {
   return (
-    <PersistentTogglePill
+    <AstraModelEffortSeat
       sessionId={sessionId}
+      locked={locked}
       store={store}
       locale={getLocale()}
       modelBridge={modelBridge}
@@ -147,76 +164,110 @@ interface SessionsServiceLike {
 
 const DIRECTORY_OPTIONAL_SERVICES = ['remote', 'remote.session', 'remote.models', 'remote.subagents'] as const;
 
+function resolveUiPrimitives(): Record<string, unknown> | null {
+  try {
+    // Resolved via DSH's client module loader (`window.__ModuleLoader__`) in CJS client bundle
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('@deepseek-ai/dsh-client-ui-primitives') as Record<string, unknown>;
+    if (mod && typeof mod.Button !== 'undefined' && typeof mod.Switch !== 'undefined' && typeof mod.Menu !== 'undefined') {
+      return mod;
+    }
+  } catch {
+    /* ignore if absent in minimal test environment */
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('@deepseek-ai/dsh-client-ui-primitives/client') as Record<string, unknown>;
+    if (mod && typeof mod.Button !== 'undefined') return mod;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
 export function apply(ctx: ClientContext): void {
   const getLocale = (): PersistentLocale => resolveClientLocale(ctx);
   const store = new PersistentClientStore({ getLocale });
   const disposeStyles = mountPersistentStyles();
 
-  // Lazily resolved scope that has declared `modelDirectories` + `remote.*`
-  let modelScope: ClientContext | null = null;
-
   ctx.effect(() => () => {
-    modelScope = null;
     store.dispose();
     disposeStyles();
   }, 'persistent-mode-client: store and styles');
 
-  // Optionally attach to DSH's modelDirectories service (never blocks if absent)
+  // 1. Mount embedded Model + Effort/Astra Persistent seat into `conversation.input.model`
+  //    with priority -100 so it cleanly takes over the composer model/effort area
+  //    (and signals dsh-claude-style to hand back the seat with zero duplicate pills).
+  const registerModelSeat = (scope: ClientContext) => {
+    const getter = (scope as unknown as { get?: (k: string) => unknown }).get;
+    const models = getter?.call(scope, 'modelDirectories') as ModelDirectoriesServiceLike | undefined;
+    const sessions = getter?.call(scope, 'sessions') as SessionsServiceLike | undefined;
+    const supportsSubagentModel = typeof (getter?.call(scope, 'remote.subagents') as { selectModelByUser?: unknown } | undefined)?.selectModelByUser === 'function';
+
+    const bridgeCache = new WeakMap<object, SessionModelBridge>();
+
+    scope.slots.inject('conversation.input.model', () => scope.slots.register({
+      name: 'conversation.input.model',
+      priority: -100,
+      inject: (sessionId: SessionId): ModelSeatInjected => {
+        let modelBridge: SessionModelBridge | undefined;
+        if (models && typeof models.directoryFor === 'function') {
+          try {
+            const address = sessions?.subagentAddress?.(sessionId);
+            const available = address === undefined || (address?.mode === 'continuable' && supportsSubagentModel);
+            const directory = models.directoryFor(sessionId);
+            const cached = bridgeCache.get(directory);
+            if (cached) {
+              modelBridge = cached;
+            } else {
+              modelBridge = createSessionModelBridge(directory as never, available, getLocale);
+              bridgeCache.set(directory, modelBridge);
+            }
+          } catch {
+            modelBridge = undefined;
+          }
+        }
+        return {
+          sessionId,
+          store,
+          getLocale,
+          modelBridge,
+        };
+      },
+    } as never, ModelSeatSlotAdapter));
+  };
+
   if (typeof ctx.inject === 'function') {
     try {
-      ctx.inject(['modelDirectories'] as never, (scope: ClientContext) => {
+      ctx.inject(['slots', 'modelDirectories', 'sessions'] as never, (scope: ClientContext) => {
         const getter = (scope as unknown as { get?: (k: string) => unknown }).get;
         const extra = typeof getter === 'function'
           ? DIRECTORY_OPTIONAL_SERVICES.filter(s => getter.call(scope, s) !== undefined)
           : [];
         if (extra.length === 0) {
-          modelScope = scope;
-          scope.effect?.(() => () => {
-            if (modelScope === scope) modelScope = null;
-          });
+          registerModelSeat(scope);
           return;
         }
-        scope.inject(extra as never, (fullScope: ClientContext) => {
-          modelScope = fullScope;
-          fullScope.effect?.(() => () => {
-            if (modelScope === fullScope) modelScope = null;
-          });
-        });
+        scope.inject(extra as never, registerModelSeat);
       });
     } catch {
-      /* gracefully operate without modelDirectories */
+      /* fallback below when modelDirectories/sessions are not mounted */
+    }
+
+    // 2. Mount integrated `dsh-auto-reasoning` Settings -> 推理强度 page
+    try {
+      ctx.inject(['slots', 'configForms', 'remote', 'remote.settings'] as never, (arScope: ClientContext) => {
+        const ui = resolveUiPrimitives();
+        if (!ui) return;
+        const plugin = createAutoReasoningClientPlugin(React, autoReasoningPolicy, ui);
+        plugin.apply(arScope);
+      });
+    } catch {
+      /* gracefully skip settings page if host lacks configForms/remote.settings */
     }
   }
 
-  const resolveModelBridge = (sessionId: SessionId): SessionModelBridge | undefined => {
-    if (!modelScope) return undefined;
-    try {
-      const getter = (modelScope as unknown as { get?: (k: string) => unknown }).get;
-      const models = getter?.call(modelScope, 'modelDirectories') as ModelDirectoriesServiceLike | undefined;
-      if (!models || typeof models.directoryFor !== 'function') return undefined;
-      const sessions = (ctx as unknown as { get?: (k: string) => unknown }).get?.('sessions') as SessionsServiceLike | undefined;
-      const address = sessions?.subagentAddress?.(sessionId);
-      const supportsSubagentModel = typeof (getter?.call(modelScope, 'remote.subagents') as { selectModelByUser?: unknown } | undefined)?.selectModelByUser === 'function';
-      const available = address === undefined || (address?.mode === 'continuable' && supportsSubagentModel);
-      const directory = models.directoryFor(sessionId);
-      return createSessionModelBridge(directory as never, available, getLocale);
-    } catch {
-      return undefined;
-    }
-  };
-
-  ctx.slots.inject('conversation.input.right', () => ctx.slots.register({
-    name: 'conversation.input.right',
-    id: 'persistent-mode',
-    order: 20,
-    inject: (sessionId: SessionId): ToggleInjected => ({
-      sessionId,
-      store,
-      getLocale,
-      modelBridge: resolveModelBridge(sessionId),
-    }),
-  }, ToggleSlotAdapter));
-
+  // 3. Persistent Mode live status dock above composer
   ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
     name: 'conversation.input.dock',
     id: 'persistent-mode',
@@ -228,6 +279,7 @@ export function apply(ctx: ClientContext): void {
     }),
   }, DockSlotAdapter));
 
+  // 4. Persistent Mode settings section
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
     id: 'persistent-mode',

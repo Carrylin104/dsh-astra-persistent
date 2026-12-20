@@ -444,7 +444,13 @@ declare const MESSAGES: {
         readonly 'astra.dragToDisable': "向左拖出 ∞ 即可关闭持续模式";
         readonly 'astra.budgetSubtitle': "持续预算 {budget} · 最多 {turns} 轮";
         readonly 'astra.selectModel': "切换模型";
+        readonly 'astra.searchModels': "搜索模型…";
         readonly 'astra.noModels': "暂无可切换模型";
+        readonly 'astra.noMatchingModels': "没有匹配的模型";
+        readonly 'astra.loadingModels': "正在加载模型…";
+        readonly 'astra.chooseModel': "选择模型";
+        readonly 'astra.effortPillAria': "推理强度与持续模式，当前 {label}";
+        readonly 'astra.modelTriggerAria': "切换模型，当前 {model}";
         readonly 'astra.tuneTooltip': "调整持续模式预算、轮次与自检设置";
         readonly 'astra.resetTooltip': "恢复默认预算";
         readonly 'astra.extendTooltip': "延长 30 分钟预算";
@@ -536,7 +542,13 @@ declare const MESSAGES: {
         readonly 'astra.dragToDisable': "Drag left out of ∞ to turn off";
         readonly 'astra.budgetSubtitle': "Budget {budget} · up to {turns} turns";
         readonly 'astra.selectModel': "Switch Model";
+        readonly 'astra.searchModels': "Search models…";
         readonly 'astra.noModels': "No selectable models";
+        readonly 'astra.noMatchingModels': "No matching models";
+        readonly 'astra.loadingModels': "Loading models…";
+        readonly 'astra.chooseModel': "Select model";
+        readonly 'astra.effortPillAria': "Reasoning effort & Persistent Mode, current {label}";
+        readonly 'astra.modelTriggerAria': "Switch model, current {model}";
         readonly 'astra.tuneTooltip': "Configure time budget, max turns & self-audit";
         readonly 'astra.resetTooltip': "Reset default budget";
         readonly 'astra.extendTooltip': "Extend budget by +30m";

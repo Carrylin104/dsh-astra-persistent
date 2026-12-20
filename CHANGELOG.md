@@ -5,6 +5,19 @@ All notable changes to `dsh-astra-persistent` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-20
+
+### Added
+- **Full `dsh-auto-reasoning` Integration**:
+  - Unified host sub-export (`dsh-astra-persistent/auto-reasoning`) providing automatic reasoning capability reconciliation across `@deepseek-ai/dsh-llm-pi-ai` providers, 67 mainstream model rules across 14 brands, protocol templates, and Typert upstream `/models` effort sync (`autoReasoningUpstream.read`, compatible with DSH `0.3.0-rc.4` `@deepseek-ai/dsh-credentials`).
+  - Integrated the full Settings → **推理强度** page (`settings.section` `id: 'reasoning'`) directly into `dsh-astra-persistent/client` alongside **持续模式**, and unified `model-efforts.ts` to read the shared 67-model rules as a single source of truth.
+- **Embedded Composer Model + Effort/Persistent Seat (`AstraModelEffortSeat`)**:
+  - Mounted directly into `conversation.input.model` (`priority: -100`), placing `[Model ▾]` and the inline `[Medium / ∞ Persistent]` trigger pill side-by-side in the composer's reasoning-effort slot (removing the separate standalone `[∞]` button and cleanly signalling `dsh-claude-style` to hand back the seat without duplicate buttons).
+  - Clicking the model trigger opens a theme-following model picker menu with instant search (>4 models) and provider grouping; clicking the effort pill opens the Astra cosmic metaball slider directly above it.
+- **100% Theme-Following UI (Light & Dark Mode)**:
+  - Replaced hardcoded dark card/track colors with DSH native theme CSS variables (`--dsw-specific-menu`, `--dsw-alias-bg-base`, `--dsw-alias-bg-module-platform`, `--dsw-alias-label-*`, `--dsw-alias-border-*`, `color-mix`), added a sculpted circular orb socket (`.dsh-astra-orb-well`) and `corner-shape: round` so Light Mode and Dark Mode both look crisp and native.
+  - Live anchor tracking keeps the popover aligned above the effort pill even when the Persistent status dock opens or closes.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

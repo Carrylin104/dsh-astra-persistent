@@ -509,6 +509,12 @@ export function AstraCosmicSlider({
         </div>
       </div>
 
+      {/* Layer 1b: Circular Socket behind ∞ Orb (keeps white orb crisp in Light Mode) */}
+      <div
+        className={`dsh-astra-orb-well${isOrbViolet ? ' dsh-astra-orb-well--violet' : ''}`}
+        aria-hidden
+      />
+
       {/* Layer 2: Liquid Gooey Metaball SVG (White Draggable Thumb + White ∞ Orb) */}
       <svg
         className="dsh-astra-goo-svg"

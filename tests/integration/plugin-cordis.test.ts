@@ -306,7 +306,7 @@ describe('DSH Cordis plugin integration', () => {
     });
   });
 
-  it('validates package.json against real @deepseek-ai/dsh-client-modules parseDshClient & client bundle loader protocol', () => {
+  it('validates package.json against real @deepseek-ai/dsh-client-modules parseDshClient & client bundle loader protocol', async () => {
     const pkgPath = resolve(process.cwd(), 'package.json');
     const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as {
       name: string;
@@ -347,6 +347,12 @@ describe('DSH Cordis plugin integration', () => {
       react: React,
       'react-dom': ReactDOM,
       'react/jsx-runtime': ReactJsxRuntime,
+      '@deepseek-ai/dsh-client-ui-primitives': {
+        Button: () => null,
+        Switch: () => null,
+        Menu: () => null,
+        IconChevronDownOutlineRegular: () => null,
+      },
     };
     const exportsObj = registered!.factory((spec) => {
       if (!(spec in moduleTable)) {
@@ -358,26 +364,50 @@ describe('DSH Cordis plugin integration', () => {
     expect(exportsObj.inject).toEqual(['slots']);
     expect(typeof exportsObj.apply).toBe('function');
 
-    // Verify apply(ctx) wires all 4 UI slots cleanly
-    const registeredSlots: string[] = [];
+    // Verify apply(ctx) wires embedded conversation.input.model (priority -100),
+    // dock, integrated auto-reasoning settings, and persistent-mode settings cleanly
+    const registeredSlots: Array<{ name: string; id?: string; priority?: number }> = [];
+    const slotsApi = {
+      inject: (_slotName: string, fn: () => unknown) => {
+        fn();
+      },
+      register: vi.fn((opts: { name: string; id?: string; priority?: number }) => {
+        registeredSlots.push({ name: opts.name, id: opts.id, priority: opts.priority });
+        return vi.fn();
+      }),
+    };
     const mockClientCtx = {
       effect: vi.fn(),
       get: () => undefined,
-      slots: {
-        inject: (slotName: string, fn: () => unknown) => {
-          registeredSlots.push(slotName);
-          fn();
-        },
-        register: vi.fn(() => vi.fn()),
+      configForms: { describe: () => ({ subscribe: () => () => {}, getSnapshot: () => ({}), ensure: () => {}, acceptView: () => {} }) },
+      remote: { settings: { mutate: vi.fn(), describe: vi.fn() } },
+      inject: (_deps: string[], fn: (scope: unknown) => void) => {
+        fn(mockClientCtx);
       },
+      slots: slotsApi,
     };
     (exportsObj.apply as (c: unknown) => void)(mockClientCtx);
     expect(registeredSlots).toEqual([
-      'conversation.input.right',
-      'conversation.input.dock',
-      'settings.section',
-      'settings.section.icon',
+      { name: 'conversation.input.model', id: undefined, priority: -100 },
+      { name: 'settings.section', id: 'reasoning', priority: undefined },
+      { name: 'conversation.input.dock', id: 'persistent-mode', priority: undefined },
+      { name: 'settings.section', id: 'persistent-mode', priority: undefined },
+      { name: 'settings.section.icon', id: 'persistent-mode', priority: undefined },
     ]);
+
+    // Verify integrated auto-reasoning host entry builds & exports expected Cordis shape
+    const arHost = await import('../../dist/auto-reasoning/index.js');
+    expect(arHost.name).toBe('auto-reasoning');
+    expect(typeof arHost.apply).toBe('function');
+    expect(typeof arHost.assembleProviders).toBe('function');
+    const changes = arHost.assembleProviders(
+      { a12: { api: 'openai-responses', models: [{ id: 'gpt-6-astra' }] } },
+      [],
+      'medium',
+    ) as Array<{ route: string; profile: { reasoning?: string; models: Array<{ reasoningEfforts?: Record<string, unknown> }> } }>;
+    expect(changes).toHaveLength(1);
+    expect(changes[0]!.profile.reasoning).toBe('medium');
+    expect(changes[0]!.profile.models[0]!.reasoningEfforts).toBeTruthy();
 
     // 3. Validate default Config schema accepts omitted optional fields (matching cordis.patch.yml)
     const validated = plugin.Config['~standard'].validate({

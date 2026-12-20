@@ -265,17 +265,23 @@ interface ModelCatalogChoice {
     readonly providerName: string;
     readonly modelId: string;
     readonly modelName: string;
+    readonly description?: string;
     readonly efforts: readonly ModelEffortOption[];
     readonly defaultEffort?: string;
+    /** Whether DSH's live catalog exposed reasoning metadata for this model. */
+    readonly hasLiveReasoning?: boolean;
 }
 interface SessionModelSnapshot {
     readonly available: boolean;
     readonly loading: boolean;
+    readonly status: string;
+    readonly error: string | null;
     readonly current: {
         readonly provider: string;
         readonly model: string;
         readonly reasoningEffort?: string;
     } | null;
+    readonly retainedEffort?: string;
     readonly activeChoice: ModelCatalogChoice | null;
     readonly choices: readonly ModelCatalogChoice[];
 }
@@ -306,15 +312,18 @@ interface RawModelDirectoryStore {
             model: string;
             reasoningEffort?: string;
         } | null;
+        retainedEffort?: string;
         groups?: readonly {
             id: string;
             name?: string;
             models?: readonly {
                 id: string;
                 name?: string;
+                description?: string;
                 reasoning?: {
                     efforts?: readonly {
                         id: string;
+                        name?: string;
                         label?: string;
                     }[];
                     defaultEffort?: string;
@@ -322,6 +331,7 @@ interface RawModelDirectoryStore {
             }[];
         }[];
         status?: string;
+        error?: string | null;
     };
     subscribe(listener: () => void): () => void;
 }
@@ -336,13 +346,31 @@ interface RawModelDirectory {
 }
 declare function createSessionModelBridge(directory: RawModelDirectory | null | undefined, available: boolean, getLocale: () => PersistentLocale): SessionModelBridge;
 
+interface AstraModelEffortSeatProps {
+    readonly sessionId: string;
+    readonly locked?: boolean;
+    readonly store: PersistentClientStore;
+    readonly locale: PersistentLocale;
+    readonly modelBridge?: SessionModelBridge;
+}
+declare function AstraModelEffortSeat({ sessionId, locked, store, locale, modelBridge, }: AstraModelEffortSeatProps): react.JSX.Element;
+
 interface PersistentTogglePillProps {
     readonly sessionId: string;
     readonly store: PersistentClientStore;
     readonly locale: PersistentLocale;
     readonly modelBridge?: SessionModelBridge;
+    /**
+     * `'standalone'` renders the classic `∞` pill; `'effort-pill'` renders the
+     * inline reasoning-effort / Persistent pill embedded right beside the model
+     * name inside `conversation.input.model`.
+     */
+    readonly variant?: 'standalone' | 'effort-pill';
+    readonly disabled?: boolean;
+    readonly open?: boolean;
+    readonly onOpenChange?: (open: boolean) => void;
 }
-declare function PersistentTogglePill({ sessionId, store, locale, modelBridge, }: PersistentTogglePillProps): react.JSX.Element;
+declare function PersistentTogglePill({ sessionId, store, locale, modelBridge, variant, disabled, open: controlledOpen, onOpenChange, }: PersistentTogglePillProps): react.JSX.Element;
 
 interface PersistentStatusDockProps {
     readonly sessionId: string;
@@ -361,17 +389,22 @@ declare function PersistentSettingsSection({ store, locale }: PersistentSettings
 
 /**
  * Browser client entry (`dsh-astra-persistent/client`).
- * Registers UI components into DSH's typed slot system:
- * - `conversation.input.right` -> GPT-6.3 Astra style `∞` toggle pill + cosmic metaball slider
- * - `conversation.input.dock`  -> Live countdown, phase, checkpoints & controls dock
- * - `settings.section` + `settings.section.icon` -> Settings & active sessions panel
  *
- * Optionally attaches to DSH's `modelDirectories` service so the GPT-6.3 Astra
- * slider reads & switches reasoning effort across all mainstream models
- * configured in DSH, while cleanly falling back when `modelDirectories` is absent.
+ * Unified client plugin combining:
+ * 1. `conversation.input.model` (priority: -100) -> Embedded `[Model ▾] [Effort / ∞]`
+ *    seat with theme-following model picker & GPT-6.3 Astra liquid metaball +
+ *    cosmic starfield reasoning/Persistent slider. Replaces native ModelSelect
+ *    and cleanly signals `dsh-claude-style` to hand back the model seat.
+ * 2. `conversation.input.dock` -> Live Persistent Mode countdown, phase,
+ *    checkpoints & controls dock.
+ * 3. `settings.section` (`id: 'reasoning'`, order: 15) -> Integrated
+ *    `dsh-auto-reasoning` Settings page (auto-config, 67 mainstream model
+ *    templates, protocol templates, custom effort checkboxes, upstream sync).
+ * 4. `settings.section` (`id: 'persistent-mode'`, order: 85) + icon ->
+ *    Persistent Mode settings & active sessions overview.
  */
 
 declare const inject: readonly ["slots"];
 declare function apply(ctx: Context): void;
 
-export { AstraCosmicSlider, PersistentClientStore, PersistentSettingsSection, PersistentStatusDock, PersistentTogglePill, apply, createSessionModelBridge, formatEffortLabel, inferMainstreamEfforts, inject };
+export { AstraCosmicSlider, AstraModelEffortSeat, PersistentClientStore, PersistentSettingsSection, PersistentStatusDock, PersistentTogglePill, apply, createSessionModelBridge, formatEffortLabel, inferMainstreamEfforts, inject };

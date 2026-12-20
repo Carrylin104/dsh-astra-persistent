@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AstraModelEffortSeat } from '../../src/client/components/AstraModelEffortSeat.tsx';
 import { PersistentSettingsSection } from '../../src/client/components/PersistentSettingsSection.tsx';
 import { PersistentStatusDock } from '../../src/client/components/PersistentStatusDock.tsx';
 import { PersistentTogglePill } from '../../src/client/components/PersistentTogglePill.tsx';
@@ -8,6 +9,7 @@ import {
   inferMainstreamEfforts,
 } from '../../src/client/model-efforts.ts';
 import { PersistentClientStore } from '../../src/client/store.ts';
+import { PERSISTENT_MODE_CSS } from '../../src/client/styles.ts';
 import { DEFAULT_PERSISTENT_CONFIG, type PersistentSessionState } from '../../src/shared/types.ts';
 
 function makeState(overrides: Partial<PersistentSessionState> = {}): PersistentSessionState {
@@ -330,6 +332,137 @@ describe('Persistent Mode Web UI components', () => {
     await waitFor(() => {
       expect(savedConfigs).toHaveLength(1);
     });
+
+    store.dispose();
+  });
+
+  it('AstraModelEffortSeat embeds [Model] [Effort] inline, opens theme-following slider, and morphs pill on Persistent Mode', async () => {
+    const selectedCalls: Array<{ provider: string; model: string; reasoningEffort?: string }> = [];
+    let current = { provider: 'a12', model: 'gpt-6-astra', reasoningEffort: 'medium' };
+    const listeners = new Set<() => void>();
+
+    const mockDirectory = {
+      store: {
+        getSnapshot: () => ({
+          status: 'ready',
+          current,
+          groups: [
+            {
+              id: 'a12',
+              name: 'A12',
+              models: [
+                {
+                  id: 'gpt-6-astra',
+                  name: 'GPT-6 Astra',
+                  reasoning: {
+                    defaultEffort: 'medium',
+                    efforts: [
+                      { id: 'low', name: 'Low' },
+                      { id: 'medium', name: 'Medium' },
+                      { id: 'high', name: 'High' },
+                      { id: 'xhigh', name: 'Extra High' },
+                      { id: 'max', name: 'Max' },
+                    ],
+                  },
+                },
+                {
+                  id: 'claude-opus-5.5',
+                  name: 'Claude Opus 5.5',
+                  reasoning: {
+                    defaultEffort: 'high',
+                    efforts: [
+                      { id: 'off', name: 'Off' },
+                      { id: 'low', name: 'Low' },
+                      { id: 'medium', name: 'Medium' },
+                      { id: 'high', name: 'High' },
+                      { id: 'max', name: 'Max' },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+        subscribe: (fn: () => void) => {
+          listeners.add(fn);
+          return () => listeners.delete(fn);
+        },
+      },
+      load: vi.fn(async () => {}),
+      select: vi.fn(async (sel: { provider: string; model: string; reasoningEffort?: string }) => {
+        selectedCalls.push(sel);
+        current = {
+          provider: sel.provider,
+          model: sel.model,
+          reasoningEffort: sel.reasoningEffort ?? 'medium',
+        };
+        for (const fn of listeners) fn();
+        return true;
+      }),
+    };
+
+    const bridge = createSessionModelBridge(mockDirectory, true, () => 'en');
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/arm') && init?.method === 'POST') {
+        return new Response(JSON.stringify({
+          state: makeState({ status: 'armed', goal: '', budgetMs: 60 * 60_000, startedAt: undefined, deadlineAt: undefined }),
+          serverTime: Date.now(),
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        config: DEFAULT_PERSISTENT_CONFIG,
+        state: makeState({ status: 'inactive', goal: '' }),
+        serverTime: Date.now(),
+      }), { status: 200 });
+    });
+
+    const store = new PersistentClientStore({
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      enableSse: false,
+    });
+    store.hydrateForTest(makeState({ status: 'inactive', goal: '' }));
+
+    const { container } = render(
+      <AstraModelEffortSeat
+        sessionId="sess-ui-1"
+        store={store}
+        locale="en"
+        modelBridge={bridge}
+      />,
+    );
+
+    // Inline model button + inline effort pill right beside it
+    const modelBtn = container.querySelector('[data-astra-model-trigger]') as HTMLButtonElement;
+    const effortBtn = container.querySelector('[data-astra-effort-trigger]') as HTMLButtonElement;
+    expect(modelBtn.textContent).toContain('GPT-6 Astra');
+    expect(effortBtn.textContent).toBe('Medium');
+
+    // Clicking model button opens model picker menu and switches model
+    fireEvent.click(modelBtn);
+    const modelMenu = document.querySelector('[data-astra-model-menu]') as HTMLElement;
+    expect(modelMenu).toBeTruthy();
+    fireEvent.click(screen.getByText('Claude Opus 5.5'));
+    await waitFor(() => {
+      expect(selectedCalls.some(c => c.model === 'claude-opus-5.5')).toBe(true);
+    });
+
+    // Clicking effort pill opens the Astra metaball slider right above it
+    fireEvent.click(effortBtn);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.querySelector('[data-persistent-slider]')).toBeTruthy();
+
+    // Engaging Persistent Mode morphs the inline effort pill into `∞ Armed · 1h`
+    const orb = dialog.querySelector('[data-persistent-orb]') as HTMLButtonElement;
+    fireEvent.click(orb, { detail: 0 });
+    await waitFor(() => {
+      expect(effortBtn.textContent).toContain('∞');
+      expect(effortBtn.className).toContain('dsh-astra-effort-pill--active');
+    });
+
+    // Theme-following CSS: card surface uses DSH theme variables instead of hardcoded black
+    expect(PERSISTENT_MODE_CSS).toContain('--dsw-specific-menu');
+    expect(PERSISTENT_MODE_CSS).toContain('.dark .dsh-astra-track');
+    expect(PERSISTENT_MODE_CSS).toContain('corner-shape: round');
 
     store.dispose();
   });

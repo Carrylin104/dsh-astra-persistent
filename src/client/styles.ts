@@ -87,7 +87,179 @@ export const PERSISTENT_MODE_CSS = `
 }
 
 /* =========================================================================
- * GPT-6.3 Astra Cosmic Metaball Popover Card
+ * Embedded Composer Model + Effort/Persistent Seat (conversation.input.model)
+ * ========================================================================= */
+.dsh-astra-seat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  position: relative;
+}
+
+.dsh-astra-model-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 260px;
+  height: 28px;
+  padding: 0 6px 0 8px;
+  border: none;
+  border-radius: var(--dsw-radius-sm, 7px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #525866);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  font-family: inherit;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.dsh-astra-model-btn:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.06));
+  color: var(--dsw-alias-label-primary, #111827);
+}
+
+.dsh-astra-model-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #4f7cff));
+}
+
+.dsh-astra-model-btn:disabled {
+  color: var(--dsw-alias-label-dimmed, #9ca3af);
+  cursor: default;
+}
+
+.dsh-astra-model-icon {
+  display: var(--dsh-composer-model-icon-display, none);
+  flex: none;
+}
+
+.dsh-astra-model-text {
+  display: var(--dsh-composer-model-text-display, block);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-astra-model-chevron {
+  flex: none;
+  color: var(--dsw-alias-label-caption, var(--dsw-alias-label-tertiary, #8e929b));
+  transition: transform 0.14s ease;
+}
+
+.dsh-astra-model-chevron--open {
+  transform: rotate(180deg);
+}
+
+/* Inline Effort + Persistent Pill right beside the model name */
+.dsh-astra-effort-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--dsw-radius-sm, 7px);
+  border: 1px solid transparent;
+  background: var(--dsw-alias-bg-module-platform, var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.06)));
+  color: var(--dsw-alias-state-business-primary, #4d6bfe);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  font-family: inherit;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  flex: none;
+  outline: none;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, box-shadow 0.16s ease;
+}
+
+.dsh-astra-effort-pill:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(77, 107, 254, 0.12));
+}
+
+.dsh-astra-effort-pill:focus-visible {
+  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #4d6bfe));
+}
+
+.dsh-astra-effort-pill:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.dsh-astra-effort-pill--neutral {
+  color: var(--dsw-alias-label-secondary, #525866);
+}
+
+.dsh-astra-effort-pill--active {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.18), rgba(168, 85, 247, 0.14));
+  border-color: rgba(139, 92, 246, 0.45);
+  color: color-mix(in srgb, #8b5cf6 78%, var(--dsw-alias-label-primary, #111827));
+  box-shadow: 0 0 10px rgba(139, 92, 246, 0.18);
+}
+
+.dsh-astra-effort-pill--warn {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: var(--dsw-alias-state-warn-label, #d97706);
+}
+
+.dsh-astra-effort-pill--error {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.42);
+  color: var(--dsw-alias-state-error-primary, #dc2626);
+}
+
+/* Theme-following Model Picker Popover */
+.dsh-astra-model-menu {
+  position: fixed;
+  z-index: 9999;
+  width: min(268px, calc(100vw - 24px));
+  max-height: min(360px, calc(100vh - 96px));
+  border-radius: var(--dsw-radius-lg, 12px);
+  border: 1px solid var(--dsw-alias-border-inverted, var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.1)));
+  background: linear-gradient(var(--dsw-specific-menu, var(--dsw-alias-bg-base, #ffffff)), var(--dsw-specific-menu, var(--dsw-alias-bg-base, #ffffff))), var(--dsw-alias-bg-base, #ffffff);
+  color: var(--dsw-alias-label-primary, #111827);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  box-shadow: var(--dsw-elevation-prominent, var(--dsw-shadow-lv3, 0 12px 32px rgba(15, 23, 42, 0.14)));
+  padding: 5px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+  font-family: inherit;
+  animation: dsh-astra-pop 0.14s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.dsh-astra-model-search {
+  width: 100%;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: var(--dsw-radius-md, 8px);
+  border: 1px solid var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.12));
+  background: var(--dsw-alias-bg-module-platform, rgba(15, 23, 42, 0.04));
+  color: var(--dsw-alias-label-primary, #111827);
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+.dsh-astra-model-search:focus {
+  border-color: var(--dsw-alias-state-business-primary, #4d6bfe);
+}
+
+.dsh-astra-model-search::placeholder {
+  color: var(--dsw-alias-label-tertiary, #9ca3af);
+}
+
+/* =========================================================================
+ * GPT-6.3 Astra Cosmic Metaball Popover Card (100% Theme-Following)
  * ========================================================================= */
 .dsh-astra-card {
   position: fixed;
@@ -95,12 +267,13 @@ export const PERSISTENT_MODE_CSS = `
   width: 312px;
   max-width: calc(100vw - 24px);
   border-radius: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: linear-gradient(180deg, rgba(35, 36, 41, 0.97) 0%, rgba(26, 27, 31, 0.98) 100%);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  color: #f3f4f6;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--dsw-alias-border-inverted, var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.1)));
+  background: linear-gradient(var(--dsw-specific-menu, var(--dsw-alias-bg-base, #ffffff)), var(--dsw-specific-menu, var(--dsw-alias-bg-base, #ffffff))), var(--dsw-alias-bg-base, #ffffff);
+  backdrop-filter: var(--dsw-menu-backdrop-filter, blur(18px));
+  -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter, blur(18px));
+  color: var(--dsw-alias-label-primary, #111827);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  box-shadow: var(--dsw-elevation-prominent, var(--dsw-shadow-lv3, 0 14px 36px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08)));
   padding: 13px 16px 15px;
   box-sizing: border-box;
   font-family: inherit;
@@ -109,10 +282,17 @@ export const PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-card--cosmic {
-  border-color: rgba(167, 139, 250, 0.34);
+  border-color: rgba(124, 58, 237, 0.36);
+  box-shadow:
+    var(--dsw-elevation-prominent, 0 14px 36px rgba(15, 23, 42, 0.16)),
+    0 0 24px rgba(124, 58, 237, 0.16);
+}
+
+.dark .dsh-astra-card--cosmic {
+  border-color: rgba(167, 139, 250, 0.38);
   box-shadow:
     0 18px 44px rgba(0, 0, 0, 0.52),
-    0 0 28px rgba(139, 92, 246, 0.2),
+    0 0 28px rgba(139, 92, 246, 0.22),
     inset 0 1px 0 rgba(216, 180, 254, 0.14);
 }
 
@@ -142,7 +322,7 @@ export const PERSISTENT_MODE_CSS = `
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: #8e929b;
+  color: var(--dsw-alias-label-secondary, #6b7280);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -151,12 +331,17 @@ export const PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-icon-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
-  color: #e5e7eb;
+  background: var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.06));
+  color: var(--dsw-alias-label-primary, #111827);
 }
 
 .dsh-astra-icon-btn--active {
-  background: rgba(139, 92, 246, 0.22);
+  background: rgba(124, 58, 237, 0.14);
+  color: #7c3aed;
+}
+
+.dark .dsh-astra-icon-btn--active {
+  background: rgba(139, 92, 246, 0.24);
   color: #c4b5fd;
 }
 
@@ -180,7 +365,7 @@ export const PERSISTENT_MODE_CSS = `
   font-weight: 600;
   line-height: 1.25;
   letter-spacing: -0.01em;
-  color: #6bb6ff;
+  color: var(--dsw-alias-state-business-primary, #3b82f6);
   transition: color 0.2s ease;
   white-space: nowrap;
   overflow: hidden;
@@ -188,16 +373,19 @@ export const PERSISTENT_MODE_CSS = `
   max-width: 100%;
 }
 
+.dark .dsh-astra-title {
+  color: #6bb6ff;
+}
+
 .dsh-astra-title--violet {
-  color: #b79cff;
-  text-shadow: 0 0 14px rgba(167, 139, 250, 0.35);
+  color: color-mix(in srgb, #8b5cf6 82%, var(--dsw-alias-label-primary, #111827));
 }
 
 .dsh-astra-subtitle {
   margin-top: 3px;
   font-size: 12.5px;
   line-height: 1.3;
-  color: #9ca3af;
+  color: var(--dsw-alias-label-secondary, #6b7280);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -218,16 +406,16 @@ export const PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-subtitle--btn:hover {
-  background: rgba(255, 255, 255, 0.07);
-  color: #e5e7eb;
+  background: var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.06));
+  color: var(--dsw-alias-label-primary, #111827);
 }
 
 .dsh-astra-subtitle--warn {
-  color: #cbd5e1;
+  color: var(--dsw-alias-label-primary, #334155);
 }
 
 .dsh-astra-subtitle--hold {
-  color: #ddd6fe;
+  color: color-mix(in srgb, #8b5cf6 80%, var(--dsw-alias-label-primary, #111827));
   font-weight: 500;
 }
 
@@ -259,7 +447,7 @@ export const PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-slider-row:focus-visible .dsh-astra-track {
-  box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.65);
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.55);
 }
 
 .dsh-astra-slider-row--disabled {
@@ -283,12 +471,50 @@ export const PERSISTENT_MODE_CSS = `
   top: 0;
   width: 224px;
   height: 44px;
+  corner-shape: round;
   border-radius: 999px;
-  background: #303137;
+  background: var(--dsw-alias-bg-module-platform, #e6e8ee);
   overflow: hidden;
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.08),
+    inset 0 0 0 1px var(--dsw-alias-border-l1, rgba(15, 23, 42, 0.07));
+}
+
+.dark .dsh-astra-track {
+  background: #2e3038;
   box-shadow:
     inset 0 1px 3px rgba(0, 0, 0, 0.48),
     inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* Circular socket behind ∞ orb so the white orb reads crisply on Light Mode cards */
+.dsh-astra-orb-well {
+  position: absolute;
+  left: 236px;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  corner-shape: round;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-module-platform, #e6e8ee);
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.08),
+    inset 0 0 0 1px var(--dsw-alias-border-l1, rgba(15, 23, 42, 0.07));
+  pointer-events: none;
+  transition: box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.dark .dsh-astra-orb-well {
+  background: #2e3038;
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.48),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.dsh-astra-orb-well--violet {
+  box-shadow:
+    0 0 12px rgba(124, 58, 237, 0.28),
+    inset 0 0 0 1.5px rgba(139, 92, 246, 0.42);
 }
 
 .dsh-astra-blue-fill {
@@ -296,9 +522,14 @@ export const PERSISTENT_MODE_CSS = `
   left: 0;
   top: 0;
   bottom: 0;
+  corner-shape: round;
   border-radius: 999px;
+  background: linear-gradient(90deg, #4b7cf8 0%, #5c8dff 58%, #74a4ff 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+.dark .dsh-astra-blue-fill {
   background: linear-gradient(90deg, #0d7dff 0%, #2494ff 65%, #3ea5ff 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .dsh-astra-smooth {
@@ -308,6 +539,7 @@ export const PERSISTENT_MODE_CSS = `
 .dsh-astra-cosmic-fill {
   position: absolute;
   inset: 0;
+  corner-shape: round;
   border-radius: 999px;
   background: linear-gradient(90deg, #3c7cff 0%, #6b54ff 42%, #9a54ff 76%, #bf6bff 100%);
   transition: opacity 0.22s ease, background 0.35s ease;
@@ -318,7 +550,7 @@ export const PERSISTENT_MODE_CSS = `
   background: linear-gradient(90deg, #3b1e73 0%, #5731a6 50%, #44227d 100%);
   box-shadow:
     inset 0 0 16px rgba(167, 139, 250, 0.32),
-    inset 0 0 0 1px rgba(196, 181, 253, 0.22);
+    inset 0 0 0 1px rgba(196, 181, 253, 0.24);
 }
 
 .dsh-astra-stars {
@@ -343,14 +575,17 @@ export const PERSISTENT_MODE_CSS = `
   top: 50%;
   width: 5px;
   height: 5px;
+  corner-shape: round;
   border-radius: 999px;
   transform: translate(-50%, -50%);
-  background: rgba(255, 255, 255, 0.26);
-  transition: background-color 0.16s ease;
+  background: var(--dsw-alias-label-tertiary, rgba(128, 128, 128, 0.45));
+  opacity: 0.55;
+  transition: background-color 0.16s ease, opacity 0.16s ease;
 }
 
 .dsh-astra-dot--filled {
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.78);
+  opacity: 1;
 }
 
 /* Liquid Gooey Metaball Layer */
@@ -362,7 +597,11 @@ export const PERSISTENT_MODE_CSS = `
   height: 44px;
   pointer-events: none;
   overflow: visible;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.32));
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.18)) drop-shadow(0 0 1px rgba(15, 23, 42, 0.16));
+}
+
+.dark .dsh-astra-goo-svg {
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.36));
 }
 
 .dsh-astra-thumb-smooth {
@@ -378,9 +617,10 @@ export const PERSISTENT_MODE_CSS = `
   height: 44px;
   padding: 0;
   border: none;
+  corner-shape: round;
   border-radius: 999px;
   background: transparent;
-  color: #2c2d33;
+  color: #334155;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -419,9 +659,9 @@ export const PERSISTENT_MODE_CSS = `
   height: 26px;
   padding: 0 9px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.06);
-  color: #e5e7eb;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.12));
+  background: var(--dsw-alias-bg-module-platform, rgba(15, 23, 42, 0.04));
+  color: var(--dsw-alias-label-primary, #1f2937);
   font-size: 11.5px;
   font-weight: 500;
   font-family: inherit;
@@ -430,29 +670,35 @@ export const PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-chip-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.08));
 }
 
 .dsh-astra-chip-btn--violet {
+  background: rgba(124, 58, 237, 0.14);
+  border-color: rgba(124, 58, 237, 0.36);
+  color: #6d28d9;
+}
+
+.dark .dsh-astra-chip-btn--violet {
   background: rgba(139, 92, 246, 0.26);
   border-color: rgba(167, 139, 250, 0.45);
   color: #ede9fe;
 }
 
 .dsh-astra-chip-btn--danger {
-  border-color: rgba(248, 113, 113, 0.4);
-  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.36);
+  color: var(--dsw-alias-state-error-primary, #dc2626);
 }
 
 .dsh-astra-chip-btn--danger:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.16);
+  background: rgba(239, 68, 68, 0.12);
 }
 
 /* Collapsible Model & Budget Drawers inside Astra Card */
 .dsh-astra-drawer {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  border-top: 1px solid var(--dsw-alias-border-l1, rgba(15, 23, 42, 0.09));
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -461,23 +707,23 @@ export const PERSISTENT_MODE_CSS = `
 .dsh-astra-drawer-title {
   font-size: 11.5px;
   font-weight: 600;
-  color: #9ca3af;
+  color: var(--dsw-alias-label-secondary, #6b7280);
 }
 
 .dsh-astra-drawer-label {
   display: block;
   font-size: 11px;
   font-weight: 600;
-  color: #9ca3af;
+  color: var(--dsw-alias-label-secondary, #6b7280);
   margin-bottom: 5px;
 }
 
 .dsh-astra-model-list {
-  max-height: 210px;
+  max-height: 230px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   padding-right: 2px;
 }
 
@@ -490,10 +736,9 @@ export const PERSISTENT_MODE_CSS = `
 .dsh-astra-model-provider {
   font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: #71717a;
-  padding: 2px 6px;
+  letter-spacing: 0.02em;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
+  padding: 4px 7px 2px;
 }
 
 .dsh-astra-model-item {
@@ -504,10 +749,10 @@ export const PERSISTENT_MODE_CSS = `
   width: 100%;
   padding: 6px 8px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-md, 8px);
   background: transparent;
-  color: #e5e7eb;
-  font-size: 12px;
+  color: var(--dsw-alias-label-primary, #111827);
+  font-size: 12.5px;
   font-family: inherit;
   text-align: left;
   cursor: pointer;
@@ -515,13 +760,18 @@ export const PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-model-item:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.06));
 }
 
 .dsh-astra-model-item--selected {
+  background: rgba(77, 107, 254, 0.1);
+  color: var(--dsw-alias-state-business-primary, #3b66f5);
+  font-weight: 600;
+}
+
+.dark .dsh-astra-model-item--selected {
   background: rgba(139, 92, 246, 0.22);
   color: #ddd6fe;
-  font-weight: 600;
 }
 
 .dsh-astra-model-name {
@@ -531,19 +781,26 @@ export const PERSISTENT_MODE_CSS = `
   min-width: 0;
 }
 
+.dsh-astra-model-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
 .dsh-astra-model-tiers {
   flex: none;
   font-size: 10.5px;
-  color: #9ca3af;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
   padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--dsw-alias-bg-module-platform, rgba(15, 23, 42, 0.05));
 }
 
 .dsh-astra-empty {
   font-size: 12px;
-  color: #9ca3af;
-  padding: 6px 2px;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
+  padding: 8px 6px;
 }
 
 .dsh-astra-presets {
@@ -555,9 +812,9 @@ export const PERSISTENT_MODE_CSS = `
 .dsh-astra-preset-btn {
   height: 26px;
   border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
-  color: #e5e7eb;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.12));
+  background: var(--dsw-alias-bg-module-platform, rgba(15, 23, 42, 0.04));
+  color: var(--dsw-alias-label-primary, #1f2937);
   font-size: 11.5px;
   font-weight: 500;
   font-family: inherit;
@@ -566,15 +823,25 @@ export const PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-preset-btn:hover {
-  border-color: rgba(167, 139, 250, 0.65);
+  border-color: rgba(124, 58, 237, 0.55);
+  color: #7c3aed;
+}
+
+.dark .dsh-astra-preset-btn:hover {
   color: #ddd6fe;
 }
 
 .dsh-astra-preset-btn--selected {
+  background: rgba(124, 58, 237, 0.16);
+  border-color: #8b5cf6;
+  color: #6d28d9;
+  font-weight: 600;
+}
+
+.dark .dsh-astra-preset-btn--selected {
   background: rgba(139, 92, 246, 0.28);
   border-color: #a78bfa;
   color: #f5f3ff;
-  font-weight: 600;
 }
 
 .dsh-astra-grid-2 {
@@ -589,9 +856,9 @@ export const PERSISTENT_MODE_CSS = `
   height: 28px;
   padding: 0 8px;
   border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.06);
-  color: #f3f4f6;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.14));
+  background: var(--dsw-alias-bg-module-platform, rgba(15, 23, 42, 0.04));
+  color: var(--dsw-alias-label-primary, #111827);
   font-size: 12px;
   font-family: inherit;
 }
@@ -601,14 +868,14 @@ export const PERSISTENT_MODE_CSS = `
   align-items: flex-start;
   gap: 7px;
   font-size: 11.5px;
-  color: #d1d5db;
+  color: var(--dsw-alias-label-primary, #374151);
   cursor: pointer;
 }
 
 .dsh-astra-check-hint {
   display: block;
   font-size: 10.5px;
-  color: #9ca3af;
+  color: var(--dsw-alias-label-tertiary, #6b7280);
   margin-top: 2px;
 }
 
