@@ -455,9 +455,7 @@ export function PersistentTogglePill({
     if (isUltraVisual && activeChoice) {
       const wireLabel = ultraWireEffort ?? 'xhigh';
       return {
-        text: locale === 'zh'
-          ? `${activeChoice.modelName} · ${wireLabel} + 并行子代理`
-          : `${activeChoice.modelName} · ${wireLabel} + Subagents`,
+        text: `${activeChoice.modelName} · ${wireLabel} + Subagents`,
         clickable: modelSnap.choices.length > 0,
         tone: 'ultra' as const,
       };

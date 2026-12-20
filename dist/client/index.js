@@ -3043,7 +3043,7 @@ function PersistentTogglePill({
     if (isUltraVisual && activeChoice) {
       const wireLabel = ultraWireEffort ?? "xhigh";
       return {
-        text: locale === "zh" ? `${activeChoice.modelName} \xB7 ${wireLabel} + \u5E76\u884C\u5B50\u4EE3\u7406` : `${activeChoice.modelName} \xB7 ${wireLabel} + Subagents`,
+        text: `${activeChoice.modelName} \xB7 ${wireLabel} + Subagents`,
         clickable: modelSnap.choices.length > 0,
         tone: "ultra"
       };
@@ -4700,12 +4700,20 @@ var PERSISTENT_MODE_CSS = `
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  max-width: 100%;
   border: none;
   background: transparent;
   padding: 1px 6px;
   border-radius: 6px;
   cursor: pointer;
   font-family: inherit;
+}
+
+.dsh-astra-subtitle--btn > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .dsh-astra-subtitle--btn:hover {

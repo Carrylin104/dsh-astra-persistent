@@ -460,12 +460,20 @@ export const PERSISTENT_MODE_CSS = `
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  max-width: 100%;
   border: none;
   background: transparent;
   padding: 1px 6px;
   border-radius: 6px;
   cursor: pointer;
   font-family: inherit;
+}
+
+.dsh-astra-subtitle--btn > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .dsh-astra-subtitle--btn:hover {
