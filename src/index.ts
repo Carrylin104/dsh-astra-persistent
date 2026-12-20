@@ -31,7 +31,8 @@ export { classifyErrorObject, classifyTurnEndReason, computeBackoffDelayMs } fro
 export { computeTurnFingerprint, evaluateStagnation } from './server/stagnation.ts';
 export { PersistentStorage, sanitizeSessionId } from './server/storage.ts';
 export { createPersistentTools } from './server/tools.ts';
-export { executePersistentCommand } from './server/commands.ts';
+export { executePersistentCommand, executeUltraCommand } from './server/commands.ts';
+export { buildUltraSubagentProtocolPrompt } from './server/prompts.ts';
 export { API_PREFIX, mountPersistentHttpBridge } from './server/http-bridge.ts';
 export { waitForAgentIdle } from './server/loop-driver.ts';
 export type { PersistentRuntimeController } from './server/loop-driver.ts';

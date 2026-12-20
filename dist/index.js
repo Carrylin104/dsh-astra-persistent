@@ -101,6 +101,22 @@ function buildStaticProtocolPrompt() {
     "7. **Respect Wrap-Up Phase**: When `persistent_clock` or context indicates `wrapping_up`, stop initiating risky new scope. Stabilize what you have, verify cleanly, document any remaining gaps honestly, and call `persistent_finish`."
   ].join("\n");
 }
+function buildUltraSubagentProtocolPrompt() {
+  return [
+    "## Ultra Mode (High-Depth Reasoning + Proactive Parallel Subagent Swarm)",
+    "",
+    "You are operating in **Ultra Mode** (Codex-style `xhigh` reasoning combined with proactive parallel subagent orchestration).",
+    "Treat yourself as the **lead architect and orchestrator**: do not serialize multi-part research, multi-module edits, or independent verification in a single thread when parallel subagents can execute them faster, deeper, and with cleaner context isolation.",
+    "",
+    "### Aggressive Subagent Delegation Rules",
+    "1. **Default to Parallel Fan-Out on Non-Trivial Tasks**: Whenever a task spans 2+ subsystems, files, hypotheses, or verification angles, proactively spawn concurrent subagents using DSH's native subagent tools (`subagent` / `subagent_fork`, plus `team_task_*` if Agent Teams is enabled) instead of doing everything sequentially yourself.",
+    "2. **Parallel Reconnaissance First**: Before editing an unfamiliar or multi-file codebase, launch 2\u20134 focused read-only explorer subagents in parallel (e.g., one tracing entry points & runtime wiring, one inspecting data/state models, one auditing tests & edge cases) and synthesize their file+line findings.",
+    "3. **Disjoint-Scope Parallel Implementation**: Partition independent coding tasks into strictly non-overlapping write scopes (explicit file lists and clear interface contracts) and delegate them to parallel worker subagents. Never assign the same writable file to two concurrent subagents.",
+    "4. **Independent Adversarial Verification**: Before finalizing substantial changes, spawn a fresh verifier/reviewer subagent (with zero sunk-cost bias) to run builds/tests, inspect diffs for regressions and edge cases, and report concrete pass/fail evidence.",
+    "5. **Coordinate Cleanly & Respect Capacity**: Check `list_agents` before large fan-outs so you stay within DSH's active subagent limit, give every subagent a crisp self-contained brief and clear deliverable, collect results via `wait_agent` / `send_message`, and resolve cross-module integration yourself.",
+    "6. **Avoid Pointless Overhead**: For genuinely trivial single-question lookups or 1-line fixes, answer directly without spawning subagents. If subagent tools are unavailable in the current environment, apply the same thorough decomposition and verification discipline directly."
+  ].join("\n");
+}
 function buildDynamicTelemetryContext(state, clock) {
   const lines = [
     "### Persistent Mode Live Telemetry",
@@ -173,14 +189,17 @@ function buildContinuationMessage(state, clock, options) {
   return parts.join("\n\n");
 }
 function formatStatusCommandReport(state, clock) {
+  const ultraLine = state.ultraMode ? "Ultra Mode: ON (xhigh + proactive parallel subagents)" : "Ultra Mode: OFF";
   if (state.status === "inactive") {
     return [
       "Persistent Mode: OFF",
-      "Usage: /persistent start [duration] [goal]  (e.g. /persistent start 2h Refactor auth & pass all tests)"
+      ultraLine,
+      "Usage: /persistent start [duration] [goal]  |  /ultra on | off"
     ].join("\n");
   }
   const lines = [
     `Persistent Mode: ${state.status.toUpperCase()} (phase: ${clock.phase})`,
+    ultraLine,
     `Goal: ${state.goal || "(waiting for first message)"}`,
     `Budget: ${formatDurationMs(state.budgetMs, { showSeconds: false })} | Elapsed: ${clock.elapsedHuman} | Remaining: ${clock.remainingHuman} (${clock.budgetUsedPercent}% used)`,
     `Turns: ${state.turnCount}/${state.maxTurns} | Self-Audit: ${state.requireSelfAudit ? state.auditRequested ? "in progress" : "enabled" : "disabled"}`,
@@ -211,8 +230,43 @@ var HELP_TEXT = [
   "  /persistent extend <duration>         Extend time budget (e.g. /persistent extend 30m)",
   "  /persistent steer <instruction>       Add a high-priority steering directive to the active run",
   "  /persistent status                    Show current persistent mode telemetry",
-  "  /persistent stop | off                Stop persistent mode for this session"
+  "  /persistent ultra [on|off]            Toggle Codex-style Ultra Mode (xhigh + proactive subagent swarm)",
+  "  /persistent stop | off                Stop persistent mode for this session",
+  "  /ultra [on|off|status]                Shortcut to toggle Ultra Mode for this session"
 ].join("\n");
+function executeUltraCommand(service, sessionId, rawInput) {
+  const tokens = rawInput.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const arg = tokens[0] ?? "";
+  const effortArg = tokens[1];
+  if (arg === "status" || arg === "info") {
+    const state = service.getState(sessionId);
+    const effortDesc = state.ultraEffort ?? "auto (xhigh / max)";
+    return {
+      kind: "success",
+      text: state.ultraMode ? `Ultra Mode: ON (effort: ${effortDesc} + proactive parallel subagent delegation).` : `Ultra Mode: OFF (configured effort: ${effortDesc}). Run \`/ultra on [effort]\` or slide to Ultra in the composer.`
+    };
+  }
+  const current = service.isUltraActive(sessionId);
+  let target;
+  let explicitEffort = effortArg;
+  if (!arg || arg === "toggle") {
+    target = !current;
+  } else if (arg === "on" || arg === "enable" || arg === "true" || arg === "1") {
+    target = true;
+  } else if (arg === "off" || arg === "disable" || arg === "false" || arg === "0") {
+    target = false;
+  } else if (["auto", "minimal", "low", "medium", "high", "xhigh", "max"].includes(arg)) {
+    target = true;
+    explicitEffort = arg;
+  } else {
+    return { kind: "error", text: "Usage: /ultra [on [auto|low|medium|high|xhigh|max] | off | status]" };
+  }
+  const updated = service.setUltraMode(sessionId, target, explicitEffort);
+  return {
+    kind: "success",
+    text: target ? `Ultra Mode enabled (effort: ${updated.ultraEffort ?? "auto (xhigh / max)"} + proactive parallel subagent orchestration).` : "Ultra Mode disabled for this session."
+  };
+}
 async function executePersistentCommand(service, controller, sessionId, rawInput) {
   const trimmed = rawInput.trim();
   if (!trimmed) {
@@ -235,6 +289,9 @@ ${HELP_TEXT}`
     const state = service.getState(sessionId);
     const clock = service.getClockSnapshot(sessionId);
     return { kind: "success", text: formatStatusCommandReport(state, clock) };
+  }
+  if (first === "ultra") {
+    return executeUltraCommand(service, sessionId, rest);
   }
   if (first === "stop" || first === "off" || first === "cancel") {
     controller.cancelScheduled(sessionId);
@@ -365,15 +422,28 @@ ${HELP_TEXT}`
   };
 }
 function registerPersistentCommand(ctx, service, controller) {
-  return ctx.commands.register({
+  const disposePersistent = ctx.commands.register({
     name: "persistent",
-    description: "Control GPT-6.3a style Persistent Mode (start, on, pause, resume, extend, steer, status, stop)",
-    input: { hint: "start [duration] [goal] | on [duration] | pause | resume | extend <dur> | status | stop" },
+    description: "Control GPT-6.3a style Persistent Mode & Codex Ultra Mode (start, on, ultra, pause, resume, extend, status, stop)",
+    input: { hint: "start [duration] [goal] | on [duration] | ultra [on|off] | pause | resume | status | stop" },
     handler: async ({ agent, rawInput, signal }) => {
       signal.throwIfAborted();
       return executePersistentCommand(service, controller, agent.id, rawInput);
     }
   });
+  const disposeUltra = ctx.commands.register({
+    name: "ultra",
+    description: "Toggle Codex-style Ultra Mode (xhigh/top reasoning + proactive parallel subagent orchestration)",
+    input: { hint: "on | off | status" },
+    handler: async ({ agent, rawInput, signal }) => {
+      signal.throwIfAborted();
+      return executeUltraCommand(service, agent.id, rawInput);
+    }
+  });
+  return () => {
+    disposeUltra();
+    disposePersistent();
+  };
 }
 
 // src/server/http-bridge.ts
@@ -408,6 +478,10 @@ var StopSchema = z.object({
 });
 var ResumeSchema = z.object({
   wake: z.boolean().optional()
+});
+var UltraSchema = z.object({
+  enabled: z.boolean(),
+  effort: z.string().trim().min(1).max(32).optional()
 });
 var ConfigPatchSchema = z.object({
   defaultDurationMinutes: z.number().finite().min(1).max(1440).optional(),
@@ -662,6 +736,16 @@ function mountPersistentHttpBridge(webServer, service, controller) {
           sendJson(res, 200, { state, clock: service.getClockSnapshot(sessionId), serverTime: Date.now() });
           return;
         }
+        if (method === "POST" && action === "ultra") {
+          const parsed = UltraSchema.safeParse(await readJsonBody(req));
+          if (!parsed.success) {
+            sendJson(res, 400, { error: "Invalid ultra payload", details: parsed.error.issues });
+            return;
+          }
+          const state = service.setUltraMode(sessionId, parsed.data.enabled, parsed.data.effort);
+          sendJson(res, 200, { state, clock: service.getClockSnapshot(sessionId), serverTime: Date.now() });
+          return;
+        }
       }
       sendJson(res, 404, { error: `Unknown persistent-mode route: ${method} ${subPath}` });
     } catch (error) {
@@ -868,6 +952,16 @@ function attachPersistentLoopDriver(ctx, service) {
       return buildStaticProtocolPrompt();
     }
   });
+  const disposeUltraSection = ctx.systemPrompt.section({
+    name: "persistent-mode:ultra-subagents",
+    order: 2455,
+    interpolate: false,
+    text: (context) => {
+      const sessionId = context.session?.id ?? context.agent?.id;
+      if (!sessionId || !service.isUltraActive(sessionId)) return "";
+      return buildUltraSubagentProtocolPrompt();
+    }
+  });
   const disposeContext = ctx.systemPrompt.context({
     name: "persistent-mode:telemetry",
     order: 130,
@@ -1070,6 +1164,7 @@ ${instruction}`
       disposeAgentDisposed();
       disposeSessionListener();
       disposeContext();
+      disposeUltraSection();
       disposeSection();
     }
   };
@@ -1445,12 +1540,45 @@ var PersistentModeService = class {
     if (!state) return false;
     return state.status === "running" || state.status === "recovering" || state.status === "paused_need_input";
   }
+  isUltraActive(sessionId) {
+    return this.sessions.get(sessionId)?.ultraMode === true;
+  }
+  setUltraMode(sessionId, enabled, effort) {
+    const existing = this.sessions.get(sessionId) ?? this.createInactiveState(sessionId);
+    const normalizedEffort = effort !== void 0 ? effort.trim().toLowerCase() || "auto" : existing.ultraEffort;
+    const nextEffort = normalizedEffort === "auto" ? void 0 : normalizedEffort;
+    if (Boolean(existing.ultraMode) === enabled && existing.ultraEffort === nextEffort) {
+      return existing;
+    }
+    const now = this.now();
+    if (!enabled && existing.status === "inactive" && nextEffort === void 0) {
+      this.sessions.delete(sessionId);
+      this.storage?.deleteSession(sessionId);
+      const inactive = this.createInactiveState(sessionId);
+      this.broadcast({
+        type: "state",
+        sessionId,
+        state: inactive,
+        serverTime: now
+      });
+      return inactive;
+    }
+    return this.commit({
+      ...existing,
+      ultraMode: enabled,
+      ultraEffort: nextEffort,
+      updatedAt: now
+    });
+  }
   /**
    * Arm persistent mode before the user sends their goal message.
    */
   arm(sessionId, input = {}) {
     this.clearDeadlineTimer(sessionId);
     this.compactedThisRun.delete(sessionId);
+    const previousSession = this.sessions.get(sessionId);
+    const previousUltra = previousSession?.ultraMode === true;
+    const previousUltraEffort = previousSession?.ultraEffort;
     const durationMin = clampDurationMinutes(
       input.durationMinutes ?? this.config.defaultDurationMinutes,
       this.config.maxDurationMinutes
@@ -1472,6 +1600,8 @@ var PersistentModeService = class {
       steeringHistory: [],
       consecutiveErrors: 0,
       stagnationCount: 0,
+      ...previousUltra ? { ultraMode: true } : {},
+      ...previousUltraEffort ? { ultraEffort: previousUltraEffort } : {},
       updatedAt: now
     };
     return this.commit(next);
@@ -1515,6 +1645,8 @@ var PersistentModeService = class {
       steeringHistory: [],
       consecutiveErrors: 0,
       stagnationCount: 0,
+      ...existing?.ultraMode ? { ultraMode: true } : {},
+      ...existing?.ultraEffort ? { ultraEffort: existing.ultraEffort } : {},
       updatedAt: now
     };
     const committed = this.commit(next);
@@ -1687,6 +1819,18 @@ var PersistentModeService = class {
   dismiss(sessionId) {
     this.clearDeadlineTimer(sessionId);
     this.compactedThisRun.delete(sessionId);
+    const prev = this.sessions.get(sessionId);
+    const preserveUltra = prev?.ultraMode === true;
+    const preserveUltraEffort = prev?.ultraEffort;
+    const now = this.now();
+    if (preserveUltra || preserveUltraEffort) {
+      return this.commit({
+        ...this.createInactiveState(sessionId),
+        ...preserveUltra ? { ultraMode: true } : {},
+        ...preserveUltraEffort ? { ultraEffort: preserveUltraEffort } : {},
+        updatedAt: now
+      });
+    }
     this.sessions.delete(sessionId);
     this.storage?.deleteSession(sessionId);
     const inactive = this.createInactiveState(sessionId);
@@ -1694,7 +1838,7 @@ var PersistentModeService = class {
       type: "state",
       sessionId,
       state: inactive,
-      serverTime: this.now()
+      serverTime: now
     });
     return inactive;
   }
@@ -2836,6 +2980,7 @@ export {
   PersistentModeService,
   PersistentStorage,
   apply,
+  buildUltraSubagentProtocolPrompt,
   clampDurationMinutes,
   classifyErrorObject,
   classifyTurnEndReason,
@@ -2846,6 +2991,7 @@ export {
   detectBrowserLocale,
   evaluateStagnation,
   executePersistentCommand,
+  executeUltraCommand,
   formatDurationMs,
   formatPresetMinutes,
   inject,

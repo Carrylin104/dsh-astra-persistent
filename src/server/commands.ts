@@ -19,8 +19,52 @@ const HELP_TEXT = [
   '  /persistent extend <duration>         Extend time budget (e.g. /persistent extend 30m)',
   '  /persistent steer <instruction>       Add a high-priority steering directive to the active run',
   '  /persistent status                    Show current persistent mode telemetry',
+  '  /persistent ultra [on|off]            Toggle Codex-style Ultra Mode (xhigh + proactive subagent swarm)',
   '  /persistent stop | off                Stop persistent mode for this session',
+  '  /ultra [on|off|status]                Shortcut to toggle Ultra Mode for this session',
 ].join('\n');
+
+export function executeUltraCommand(
+  service: PersistentModeService,
+  sessionId: string,
+  rawInput: string,
+): CommandResult {
+  const tokens = rawInput.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const arg = tokens[0] ?? '';
+  const effortArg = tokens[1];
+  if (arg === 'status' || arg === 'info') {
+    const state = service.getState(sessionId);
+    const effortDesc = state.ultraEffort ?? 'auto (xhigh / max)';
+    return {
+      kind: 'success',
+      text: state.ultraMode
+        ? `Ultra Mode: ON (effort: ${effortDesc} + proactive parallel subagent delegation).`
+        : `Ultra Mode: OFF (configured effort: ${effortDesc}). Run \`/ultra on [effort]\` or slide to Ultra in the composer.`,
+    };
+  }
+  const current = service.isUltraActive(sessionId);
+  let target: boolean;
+  let explicitEffort: string | undefined = effortArg;
+  if (!arg || arg === 'toggle') {
+    target = !current;
+  } else if (arg === 'on' || arg === 'enable' || arg === 'true' || arg === '1') {
+    target = true;
+  } else if (arg === 'off' || arg === 'disable' || arg === 'false' || arg === '0') {
+    target = false;
+  } else if (['auto', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(arg)) {
+    target = true;
+    explicitEffort = arg;
+  } else {
+    return { kind: 'error', text: 'Usage: /ultra [on [auto|low|medium|high|xhigh|max] | off | status]' };
+  }
+  const updated = service.setUltraMode(sessionId, target, explicitEffort);
+  return {
+    kind: 'success',
+    text: target
+      ? `Ultra Mode enabled (effort: ${updated.ultraEffort ?? 'auto (xhigh / max)'} + proactive parallel subagent orchestration).`
+      : 'Ultra Mode disabled for this session.',
+  };
+}
 
 export async function executePersistentCommand(
   service: PersistentModeService,
@@ -50,6 +94,10 @@ export async function executePersistentCommand(
     const state = service.getState(sessionId);
     const clock = service.getClockSnapshot(sessionId);
     return { kind: 'success', text: formatStatusCommandReport(state, clock) };
+  }
+
+  if (first === 'ultra') {
+    return executeUltraCommand(service, sessionId, rest);
   }
 
   if (first === 'stop' || first === 'off' || first === 'cancel') {
@@ -199,13 +247,28 @@ export function registerPersistentCommand(
   service: PersistentModeService,
   controller: PersistentRuntimeController,
 ): () => void {
-  return ctx.commands.register({
+  const disposePersistent = ctx.commands.register({
     name: 'persistent',
-    description: 'Control GPT-6.3a style Persistent Mode (start, on, pause, resume, extend, steer, status, stop)',
-    input: { hint: 'start [duration] [goal] | on [duration] | pause | resume | extend <dur> | status | stop' },
+    description: 'Control GPT-6.3a style Persistent Mode & Codex Ultra Mode (start, on, ultra, pause, resume, extend, status, stop)',
+    input: { hint: 'start [duration] [goal] | on [duration] | ultra [on|off] | pause | resume | status | stop' },
     handler: async ({ agent, rawInput, signal }) => {
       signal.throwIfAborted();
       return executePersistentCommand(service, controller, agent.id, rawInput);
     },
   });
+
+  const disposeUltra = ctx.commands.register({
+    name: 'ultra',
+    description: 'Toggle Codex-style Ultra Mode (xhigh/top reasoning + proactive parallel subagent orchestration)',
+    input: { hint: 'on | off | status' },
+    handler: async ({ agent, rawInput, signal }) => {
+      signal.throwIfAborted();
+      return executeUltraCommand(service, agent.id, rawInput);
+    },
+  });
+
+  return () => {
+    disposeUltra();
+    disposePersistent();
+  };
 }

@@ -28,6 +28,28 @@ export function buildStaticProtocolPrompt(): string {
 }
 
 /**
+ * Cache-stable Codex-style Ultra Mode doctrine injected ONLY while Ultra Mode
+ * is enabled on the session. Pairs `xhigh` / maximum reasoning effort with
+ * proactive parallel subagent fan-out using DSH's native subagent tools.
+ */
+export function buildUltraSubagentProtocolPrompt(): string {
+  return [
+    '## Ultra Mode (High-Depth Reasoning + Proactive Parallel Subagent Swarm)',
+    '',
+    'You are operating in **Ultra Mode** (Codex-style `xhigh` reasoning combined with proactive parallel subagent orchestration).',
+    'Treat yourself as the **lead architect and orchestrator**: do not serialize multi-part research, multi-module edits, or independent verification in a single thread when parallel subagents can execute them faster, deeper, and with cleaner context isolation.',
+    '',
+    '### Aggressive Subagent Delegation Rules',
+    '1. **Default to Parallel Fan-Out on Non-Trivial Tasks**: Whenever a task spans 2+ subsystems, files, hypotheses, or verification angles, proactively spawn concurrent subagents using DSH\'s native subagent tools (`subagent` / `subagent_fork`, plus `team_task_*` if Agent Teams is enabled) instead of doing everything sequentially yourself.',
+    '2. **Parallel Reconnaissance First**: Before editing an unfamiliar or multi-file codebase, launch 2–4 focused read-only explorer subagents in parallel (e.g., one tracing entry points & runtime wiring, one inspecting data/state models, one auditing tests & edge cases) and synthesize their file+line findings.',
+    '3. **Disjoint-Scope Parallel Implementation**: Partition independent coding tasks into strictly non-overlapping write scopes (explicit file lists and clear interface contracts) and delegate them to parallel worker subagents. Never assign the same writable file to two concurrent subagents.',
+    '4. **Independent Adversarial Verification**: Before finalizing substantial changes, spawn a fresh verifier/reviewer subagent (with zero sunk-cost bias) to run builds/tests, inspect diffs for regressions and edge cases, and report concrete pass/fail evidence.',
+    '5. **Coordinate Cleanly & Respect Capacity**: Check `list_agents` before large fan-outs so you stay within DSH\'s active subagent limit, give every subagent a crisp self-contained brief and clear deliverable, collect results via `wait_agent` / `send_message`, and resolve cross-module integration yourself.',
+    '6. **Avoid Pointless Overhead**: For genuinely trivial single-question lookups or 1-line fixes, answer directly without spawning subagents. If subagent tools are unavailable in the current environment, apply the same thorough decomposition and verification discipline directly.',
+  ].join('\n');
+}
+
+/**
  * Lightweight per-step runtime context snapshot (kept separate from the static
  * section to preserve KV prompt cache hits).
  */
@@ -138,15 +160,18 @@ export function formatStatusCommandReport(
   state: PersistentSessionState,
   clock: PersistentClockSnapshot,
 ): string {
+  const ultraLine = state.ultraMode ? 'Ultra Mode: ON (xhigh + proactive parallel subagents)' : 'Ultra Mode: OFF';
   if (state.status === 'inactive') {
     return [
       'Persistent Mode: OFF',
-      'Usage: /persistent start [duration] [goal]  (e.g. /persistent start 2h Refactor auth & pass all tests)',
+      ultraLine,
+      'Usage: /persistent start [duration] [goal]  |  /ultra on | off',
     ].join('\n');
   }
 
   const lines: string[] = [
     `Persistent Mode: ${state.status.toUpperCase()} (phase: ${clock.phase})`,
+    ultraLine,
     `Goal: ${state.goal || '(waiting for first message)'}`,
     `Budget: ${formatDurationMs(state.budgetMs, { showSeconds: false })} | Elapsed: ${clock.elapsedHuman} | Remaining: ${clock.remainingHuman} (${clock.budgetUsedPercent}% used)`,
     `Turns: ${state.turnCount}/${state.maxTurns} | Self-Audit: ${state.requireSelfAudit ? (state.auditRequested ? 'in progress' : 'enabled') : 'disabled'}`,

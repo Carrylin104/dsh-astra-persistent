@@ -95,6 +95,10 @@ interface PersistentSessionState {
     readonly finalReport?: PersistentFinalReport;
     /** Human-readable explanation when stopped or paused. */
     readonly stopReason?: string;
+    /** Codex-style Ultra Mode: pairs xhigh/top reasoning with aggressive parallel subagent orchestration. */
+    readonly ultraMode?: boolean;
+    /** Optional custom reasoning effort for Ultra Mode (`'auto'` = xhigh or max tier, or an explicit effort id). */
+    readonly ultraEffort?: string;
     /** Last mutation timestamp (epoch ms). */
     readonly updatedAt: number;
 }
@@ -162,6 +166,10 @@ interface StartPersistentInput extends ArmPersistentInput {
 interface ExtendPersistentInput {
     readonly addMinutes?: number;
     readonly addTurns?: number;
+}
+interface SetUltraInput {
+    readonly enabled: boolean;
+    readonly effort?: string;
 }
 interface RecordCheckpointInput {
     readonly summary: string;
@@ -320,6 +328,8 @@ declare class PersistentModeService {
     getState(sessionId: string): PersistentSessionState;
     isSessionActive(sessionId: string): boolean;
     isSessionPromptEnabled(sessionId: string): boolean;
+    isUltraActive(sessionId: string): boolean;
+    setUltraMode(sessionId: string, enabled: boolean, effort?: string): PersistentSessionState;
     /**
      * Arm persistent mode before the user sends their goal message.
      */
@@ -686,7 +696,20 @@ declare function waitForAgentIdle(agent: Agent, signal: AbortSignal, timeoutMs?:
  * Supports: start/on, stop/off, pause, resume, extend, steer, status, help.
  */
 
+declare function executeUltraCommand(service: PersistentModeService, sessionId: string, rawInput: string): CommandResult;
 declare function executePersistentCommand(service: PersistentModeService, controller: PersistentRuntimeController, sessionId: string, rawInput: string): Promise<CommandResult>;
+
+/**
+ * System prompt sections, dynamic clock/budget context, and continuation prompts
+ * for GPT-6.3 Astra style Persistent Mode.
+ */
+
+/**
+ * Cache-stable Codex-style Ultra Mode doctrine injected ONLY while Ultra Mode
+ * is enabled on the session. Pairs `xhigh` / maximum reasoning effort with
+ * proactive parallel subagent fan-out using DSH's native subagent tools.
+ */
+declare function buildUltraSubagentProtocolPrompt(): string;
 
 /**
  * HTTP REST + Server-Sent Events (SSE) bridge mounted onto `@deepseek-ai/dsh-host-webserver`.
@@ -780,4 +803,4 @@ declare const _default: {
     apply: typeof apply;
 };
 
-export { ABSOLUTE_MAX_DURATION_MINUTES, API_PREFIX, type ArmPersistentInput, Config, type ContinuationDecision, DEFAULT_PERSISTENT_CONFIG, DURATION_PRESETS_MINUTES, type ErrorCategory, type ExtendPersistentInput, type FinishPersistentInput, type FinishPersistentResult, type FormatDurationOptions, MESSAGES, MIN_DURATION_MINUTES, type MessageKey, type NeedInputPayload, type PersistentCheckpoint, type PersistentClockSnapshot, type PersistentFinalReport, type PersistentLocale, PersistentModeService, type PersistentPendingInput, type PersistentPhase, type PersistentPluginConfig, type PersistentRecoveryInfo, type PersistentRuntimeController, type PersistentServiceOptions, type PersistentSessionState, type PersistentSseEvent, type PersistentStatus, type PersistentSteeringEntry, PersistentStorage, type PersistentVerifiedCriterion, type RecordCheckpointInput, type StartPersistentInput, type VerificationStatus, apply, clampDurationMinutes, classifyErrorObject, classifyTurnEndReason, computeBackoffDelayMs, computeTurnFingerprint, createPersistentTools, _default as default, detectBrowserLocale, evaluateStagnation, executePersistentCommand, formatDurationMs, formatPresetMinutes, inject, isActivePersistentStatus, isTerminalPersistentStatus, mountPersistentHttpBridge, name, parseDurationMinutes, sanitizeConfig, sanitizeSessionId, translate, waitForAgentIdle };
+export { ABSOLUTE_MAX_DURATION_MINUTES, API_PREFIX, type ArmPersistentInput, Config, type ContinuationDecision, DEFAULT_PERSISTENT_CONFIG, DURATION_PRESETS_MINUTES, type ErrorCategory, type ExtendPersistentInput, type FinishPersistentInput, type FinishPersistentResult, type FormatDurationOptions, MESSAGES, MIN_DURATION_MINUTES, type MessageKey, type NeedInputPayload, type PersistentCheckpoint, type PersistentClockSnapshot, type PersistentFinalReport, type PersistentLocale, PersistentModeService, type PersistentPendingInput, type PersistentPhase, type PersistentPluginConfig, type PersistentRecoveryInfo, type PersistentRuntimeController, type PersistentServiceOptions, type PersistentSessionState, type PersistentSseEvent, type PersistentStatus, type PersistentSteeringEntry, PersistentStorage, type PersistentVerifiedCriterion, type RecordCheckpointInput, type SetUltraInput, type StartPersistentInput, type VerificationStatus, apply, buildUltraSubagentProtocolPrompt, clampDurationMinutes, classifyErrorObject, classifyTurnEndReason, computeBackoffDelayMs, computeTurnFingerprint, createPersistentTools, _default as default, detectBrowserLocale, evaluateStagnation, executePersistentCommand, executeUltraCommand, formatDurationMs, formatPresetMinutes, inject, isActivePersistentStatus, isTerminalPersistentStatus, mountPersistentHttpBridge, name, parseDurationMinutes, sanitizeConfig, sanitizeSessionId, translate, waitForAgentIdle };

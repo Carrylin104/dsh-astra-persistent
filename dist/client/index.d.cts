@@ -91,6 +91,10 @@ interface PersistentSessionState {
     readonly finalReport?: PersistentFinalReport;
     /** Human-readable explanation when stopped or paused. */
     readonly stopReason?: string;
+    /** Codex-style Ultra Mode: pairs xhigh/top reasoning with aggressive parallel subagent orchestration. */
+    readonly ultraMode?: boolean;
+    /** Optional custom reasoning effort for Ultra Mode (`'auto'` = xhigh or max tier, or an explicit effort id). */
+    readonly ultraEffort?: string;
     /** Last mutation timestamp (epoch ms). */
     readonly updatedAt: number;
 }
@@ -194,6 +198,7 @@ declare class PersistentClientStore {
     steer(sessionId: string, instruction: string): Promise<PersistentSessionState>;
     stop(sessionId: string, abortTurn?: boolean): Promise<PersistentSessionState>;
     dismiss(sessionId: string): Promise<PersistentSessionState>;
+    setUltra(sessionId: string, enabled: boolean, effort?: string): Promise<PersistentSessionState>;
     saveConfig(patch: Partial<PersistentPluginConfig> & {
         reset?: boolean;
     }): Promise<PersistentPluginConfig>;
@@ -295,7 +300,15 @@ interface SessionModelBridge {
         reasoningEffort?: string;
     }): Promise<boolean>;
 }
+declare const ULTRA_STOP_ID = "__ultra__";
+/**
+ * Resolve the underlying wire `reasoningEffort` used when Codex-style Ultra Mode
+ * is selected: prefers `xhigh` (matching Codex Ultra = xhigh + aggressive
+ * subagents), falling back to `max`, then `high`, then the highest non-off tier.
+ */
+declare function resolveUltraEffortId(efforts: readonly ModelEffortOption[], preferredEffort?: string): string | undefined;
 declare function formatEffortLabel(effortId: string, _locale?: PersistentLocale, rawLabel?: string): string;
+declare function formatCompactEffortLabel(effortId: string, fallback?: string): string;
 declare function inferMainstreamEfforts(modelId: string, locale: PersistentLocale): {
     efforts: ModelEffortOption[];
     defaultEffort?: string;
@@ -407,4 +420,4 @@ declare function PersistentSettingsSection({ store, locale }: PersistentSettings
 declare const inject: readonly ["slots"];
 declare function apply(ctx: Context): void;
 
-export { AstraCosmicSlider, AstraModelEffortSeat, PersistentClientStore, PersistentSettingsSection, PersistentStatusDock, PersistentTogglePill, apply, createSessionModelBridge, formatEffortLabel, inferMainstreamEfforts, inject };
+export { AstraCosmicSlider, AstraModelEffortSeat, PersistentClientStore, PersistentSettingsSection, PersistentStatusDock, PersistentTogglePill, ULTRA_STOP_ID, apply, createSessionModelBridge, formatCompactEffortLabel, formatEffortLabel, inferMainstreamEfforts, inject, resolveUltraEffortId };

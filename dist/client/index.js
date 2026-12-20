@@ -37,11 +37,14 @@ __export(client_exports, {
   PersistentSettingsSection: () => PersistentSettingsSection,
   PersistentStatusDock: () => PersistentStatusDock,
   PersistentTogglePill: () => PersistentTogglePill,
+  ULTRA_STOP_ID: () => ULTRA_STOP_ID,
   apply: () => apply,
   createSessionModelBridge: () => createSessionModelBridge,
+  formatCompactEffortLabel: () => formatCompactEffortLabel,
   formatEffortLabel: () => formatEffortLabel,
   inferMainstreamEfforts: () => inferMainstreamEfforts,
-  inject: () => inject
+  inject: () => inject,
+  resolveUltraEffortId: () => resolveUltraEffortId
 });
 module.exports = __toCommonJS(client_exports);
 var React = __toESM(require("react"), 1);
@@ -1597,6 +1600,24 @@ function isTerminalPersistentStatus(status) {
 }
 
 // src/client/model-efforts.ts
+var ULTRA_STOP_ID = "__ultra__";
+function resolveUltraEffortId(efforts, preferredEffort) {
+  if (efforts.length === 0) return void 0;
+  const byLower = new Map(efforts.map((e) => [e.id.trim().toLowerCase(), e.id]));
+  if (preferredEffort && preferredEffort.trim().toLowerCase() !== "auto") {
+    const exact = byLower.get(preferredEffort.trim().toLowerCase());
+    if (exact) return exact;
+  }
+  if (byLower.has("xhigh")) return byLower.get("xhigh");
+  if (byLower.has("max")) return byLower.get("max");
+  if (byLower.has("high")) return byLower.get("high");
+  for (let i = efforts.length - 1; i >= 0; i--) {
+    const id = efforts[i].id;
+    const lower = id.trim().toLowerCase();
+    if (lower !== "off" && lower !== "none") return id;
+  }
+  return efforts[efforts.length - 1]?.id;
+}
 var MAINSTREAM_FALLBACK_PROFILES = [
   // OpenAI GPT-6.3 / 6.2 / 6.1 / 6 / 5.x / o-series
   { pattern: /\bgpt-6\.3\b/i, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium" },
@@ -1984,6 +2005,12 @@ var PersistentClientStore = class {
   }
   async dismiss(sessionId) {
     return this.postSessionAction(sessionId, "dismiss", {});
+  }
+  async setUltra(sessionId, enabled, effort) {
+    return this.postSessionAction(sessionId, "ultra", {
+      enabled,
+      ...effort !== void 0 ? { effort } : {}
+    });
   }
   async saveConfig(patch) {
     const res = await this.fetchFn(`${this.baseUrl}/config`, {
@@ -2493,6 +2520,8 @@ function AstraCosmicSlider({
     }
   };
   const blueFillWidth = Math.max(ROW_HEIGHT, Math.min(TRACK_WIDTH, currentX + THUMB_RADIUS + 2.5));
+  const activeStopId = stops[isDragging ? previewIndex : safeIndex]?.id;
+  const isUltraFill = !persistentActive && cosmicStrength < 0.35 && activeStopId === "__ultra__";
   const isOrbViolet = phase === "holding" || phase === "persistent";
   const ringCircumference = 2 * Math.PI * 15;
   const ringOffset = ringCircumference * (1 - holdProgress);
@@ -2522,7 +2551,7 @@ function AstraCosmicSlider({
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             "div",
             {
-              className: `dsh-astra-blue-fill${!isDragging ? " dsh-astra-smooth" : ""}`,
+              className: `dsh-astra-blue-fill${isUltraFill ? " dsh-astra-blue-fill--ultra" : ""}${!isDragging ? " dsh-astra-smooth" : ""}`,
               style: {
                 width: `${blueFillWidth / TRACK_WIDTH * 100}%`,
                 opacity: Math.max(0, 1 - cosmicStrength * 1.15)
@@ -2780,22 +2809,41 @@ function PersistentTogglePill({
     };
   }, [open]);
   const active = isActivePersistentStatus(state.status);
+  const ultraActive = state.ultraMode === true;
   const effectiveNow = state.pausedAt ?? now;
   const remainingMs = state.deadlineAt !== void 0 ? Math.max(0, state.deadlineAt - effectiveNow) : state.budgetMs;
   const activeChoice = modelSnap.activeChoice;
   const hasModelEfforts = Boolean(modelSnap.available && activeChoice && activeChoice.efforts.length >= 2);
+  const customUltraEffort = state.ultraEffort;
+  const ultraWireEffort = (0, import_react3.useMemo)(
+    () => hasModelEfforts && activeChoice ? resolveUltraEffortId(activeChoice.efforts, customUltraEffort) : void 0,
+    [hasModelEfforts, activeChoice, customUltraEffort]
+  );
+  const ultraSelectableEfforts = (0, import_react3.useMemo)(
+    () => hasModelEfforts && activeChoice ? activeChoice.efforts.filter((e) => {
+      const lower = e.id.trim().toLowerCase();
+      return lower !== "off" && lower !== "none";
+    }) : [],
+    [hasModelEfforts, activeChoice]
+  );
   const budgetPresets = (0, import_react3.useMemo)(
     () => DURATION_PRESETS_MINUTES.filter((m) => m <= config.maxDurationMinutes),
     [config.maxDurationMinutes]
   );
   const sliderStops = (0, import_react3.useMemo)(() => {
     if (hasModelEfforts && activeChoice) {
-      return activeChoice.efforts.map((e) => ({ id: e.id, label: e.label }));
+      return [
+        ...activeChoice.efforts.map((e) => ({ id: e.id, label: e.label })),
+        { id: ULTRA_STOP_ID, label: "Ultra" }
+      ];
     }
     return budgetPresets.map((m) => ({ id: String(m), label: formatPresetMinutes(m) }));
   }, [hasModelEfforts, activeChoice, budgetPresets]);
   const selectedStopIndex = (0, import_react3.useMemo)(() => {
     if (hasModelEfforts && activeChoice) {
+      if (ultraActive) {
+        return sliderStops.length - 1;
+      }
       const currentEffort = modelSnap.current?.reasoningEffort ?? activeChoice.defaultEffort;
       if (currentEffort) {
         const idx = activeChoice.efforts.findIndex((e) => e.id === currentEffort);
@@ -2813,7 +2861,7 @@ function PersistentTogglePill({
       }
     });
     return bestIdx;
-  }, [hasModelEfforts, activeChoice, modelSnap.current?.reasoningEffort, budgetPresets, durationMinutes]);
+  }, [hasModelEfforts, activeChoice, ultraActive, sliderStops.length, modelSnap.current?.reasoningEffort, budgetPresets, durationMinutes]);
   const runAction = (0, import_react3.useCallback)(async (fn, closeAfter = false) => {
     setBusy(true);
     setError(null);
@@ -2828,9 +2876,27 @@ function PersistentTogglePill({
   }, []);
   const handleSelectStop = (0, import_react3.useCallback)((index) => {
     if (hasModelEfforts && activeChoice && modelBridge) {
+      const stop = sliderStops[index];
+      if (!stop) return;
+      if (stop.id === ULTRA_STOP_ID) {
+        void runAction(async () => {
+          if (ultraWireEffort) {
+            await modelBridge.select({
+              provider: activeChoice.providerId,
+              model: activeChoice.modelId,
+              reasoningEffort: ultraWireEffort
+            });
+          }
+          await store.setUltra(sessionId, true);
+        });
+        return;
+      }
       const effort = activeChoice.efforts[index];
       if (!effort) return;
       void runAction(async () => {
+        if (ultraActive) {
+          await store.setUltra(sessionId, false);
+        }
         await modelBridge.select({
           provider: activeChoice.providerId,
           model: activeChoice.modelId,
@@ -2843,7 +2909,7 @@ function PersistentTogglePill({
     if (mins !== void 0) {
       setDurationMinutes(mins);
     }
-  }, [hasModelEfforts, activeChoice, modelBridge, budgetPresets, runAction]);
+  }, [hasModelEfforts, activeChoice, modelBridge, sliderStops, ultraWireEffort, ultraActive, store, sessionId, budgetPresets, runAction]);
   const handleEngagePersistent = (0, import_react3.useCallback)(() => {
     void runAction(async () => {
       if (hasModelEfforts && activeChoice && modelBridge) {
@@ -2881,6 +2947,21 @@ function PersistentTogglePill({
         await store.stop(sessionId, true);
       }
       if (hasModelEfforts && activeChoice && modelBridge) {
+        const stop = sliderStops[targetIndex];
+        if (stop?.id === ULTRA_STOP_ID) {
+          if (ultraWireEffort) {
+            await modelBridge.select({
+              provider: activeChoice.providerId,
+              model: activeChoice.modelId,
+              reasoningEffort: ultraWireEffort
+            });
+          }
+          await store.setUltra(sessionId, true);
+          return;
+        }
+        if (ultraActive) {
+          await store.setUltra(sessionId, false);
+        }
         const effort = activeChoice.efforts[targetIndex];
         if (effort) {
           await modelBridge.select({
@@ -2902,9 +2983,26 @@ function PersistentTogglePill({
     hasModelEfforts,
     activeChoice,
     modelBridge,
+    sliderStops,
+    ultraWireEffort,
+    ultraActive,
     budgetPresets,
     runAction
   ]);
+  const handlePickUltraEffort = (0, import_react3.useCallback)((choice) => {
+    if (!hasModelEfforts || !activeChoice || !modelBridge) return;
+    const nextWire = resolveUltraEffortId(activeChoice.efforts, choice);
+    void runAction(async () => {
+      if (nextWire) {
+        await modelBridge.select({
+          provider: activeChoice.providerId,
+          model: activeChoice.modelId,
+          reasoningEffort: nextWire
+        });
+      }
+      await store.setUltra(sessionId, true, choice);
+    });
+  }, [hasModelEfforts, activeChoice, modelBridge, store, sessionId, runAction]);
   const handleResetOrExtend = () => {
     if (active && state.status !== "armed") {
       void runAction(() => store.extend(sessionId, { addMinutes: 30 }));
@@ -2912,24 +3010,28 @@ function PersistentTogglePill({
       setDurationMinutes(config.defaultDurationMinutes);
       setMaxTurns(config.maxTurns);
       setRequireSelfAudit(config.requireSelfAudit);
-      if (hasModelEfforts && activeChoice && activeChoice.defaultEffort && modelBridge) {
-        void runAction(
-          () => modelBridge.select({
+      void runAction(async () => {
+        if (ultraActive) {
+          await store.setUltra(sessionId, false);
+        }
+        if (hasModelEfforts && activeChoice && activeChoice.defaultEffort && modelBridge) {
+          await modelBridge.select({
             provider: activeChoice.providerId,
             model: activeChoice.modelId,
             reasoningEffort: activeChoice.defaultEffort
-          })
-        );
-      }
+          });
+        }
+      });
     }
   };
   const isPersistentVisual = sliderVisual.phase === "persistent" || sliderVisual.phase === "holding" || sliderVisual.phase === "approaching" || sliderVisual.phase === "detaching";
+  const previewStop = sliderStops[sliderVisual.previewIndex] ?? sliderStops[selectedStopIndex];
+  const isUltraVisual = !isPersistentVisual && previewStop?.id === ULTRA_STOP_ID;
   const headerTitle = (() => {
     if (isPersistentVisual) {
-      return t("astra.persistent");
+      return ultraActive ? "Ultra \xB7 Persistent" : t("astra.persistent");
     }
-    const stop = sliderStops[sliderVisual.previewIndex] ?? sliderStops[selectedStopIndex];
-    return stop?.label ?? t("brand.name");
+    return previewStop?.label ?? t("brand.name");
   })();
   const headerSubtitle = (() => {
     if (sliderVisual.phase === "holding") {
@@ -2937,6 +3039,14 @@ function PersistentTogglePill({
     }
     if (sliderVisual.phase === "approaching" || sliderVisual.phase === "detaching") {
       return { text: t("astra.quotaWarning"), clickable: false, tone: "warn" };
+    }
+    if (isUltraVisual && activeChoice) {
+      const wireLabel = ultraWireEffort ?? "xhigh";
+      return {
+        text: `${activeChoice.modelName} \xB7 ${wireLabel} + Subagents`,
+        clickable: modelSnap.choices.length > 0,
+        tone: "ultra"
+      };
     }
     if (activeChoice) {
       const budgetSuffix = active ? isRunning ? ` \xB7 ${formatDurationMs(remainingMs, { showSeconds: remainingMs < 12e4 })}` : ` \xB7 ${formatPresetMinutes(Math.round(state.budgetMs / 6e4))}` : "";
@@ -2956,8 +3066,8 @@ function PersistentTogglePill({
     };
   })();
   const activeEffortStop = hasModelEfforts && activeChoice ? sliderStops[selectedStopIndex] : void 0;
-  const activeEffortId = activeEffortStop?.id?.toLowerCase();
-  const activeEffortLabel = activeEffortStop ? formatCompactEffortLabel(activeEffortStop.id, activeEffortStop.label) : modelSnap.retainedEffort ? formatCompactEffortLabel(modelSnap.retainedEffort, modelSnap.retainedEffort) : void 0;
+  const activeEffortId = ultraActive ? "ultra" : activeEffortStop?.id?.toLowerCase();
+  const activeEffortLabel = ultraActive ? "Ultra" : activeEffortStop ? formatCompactEffortLabel(activeEffortStop.id, activeEffortStop.label) : modelSnap.retainedEffort ? formatCompactEffortLabel(modelSnap.retainedEffort, modelSnap.retainedEffort) : void 0;
   const isEffortPill = variant === "effort-pill";
   const pillClass = isEffortPill ? [
     "dsh-astra-effort-pill",
@@ -2967,14 +3077,15 @@ function PersistentTogglePill({
     state.status === "paused_need_input" || state.phase === "wrapping_up" ? "dsh-pm-pill--warn" : state.status === "stopped_circuit_breaker" ? "dsh-pm-pill--error" : active ? "dsh-pm-pill--active" : ""
   ].filter(Boolean).join(" ");
   const pillLabel = (() => {
+    const ultraPrefix = ultraActive ? "Ultra \xB7 " : "";
     if (state.status === "armed") {
-      return `${t("pill.armed")} \xB7 ${formatPresetMinutes(Math.round(state.budgetMs / 6e4))}`;
+      return `${ultraPrefix}${t("pill.armed")} \xB7 ${formatPresetMinutes(Math.round(state.budgetMs / 6e4))}`;
     }
     if (state.status === "running" || state.status === "recovering") {
-      return formatDurationMs(remainingMs, { showSeconds: remainingMs < 12e4 });
+      return `${ultraPrefix}${formatDurationMs(remainingMs, { showSeconds: remainingMs < 12e4 })}`;
     }
     if (state.status === "paused_user" || state.status === "paused_need_input") {
-      return t(`status.${state.status}`);
+      return `${ultraPrefix}${t(`status.${state.status}`)}`;
     }
     return "";
   })();
@@ -2992,7 +3103,7 @@ function PersistentTogglePill({
       "div",
       {
         ref: popoverRef,
-        className: `dsh-astra-card${isPersistentVisual ? " dsh-astra-card--cosmic" : ""}`,
+        className: `dsh-astra-card${isPersistentVisual ? " dsh-astra-card--cosmic" : isUltraVisual ? " dsh-astra-card--ultra" : ""}`,
         style: { bottom: coords.bottom, left: coords.left },
         role: "dialog",
         "aria-label": t("popover.title"),
@@ -3025,7 +3136,7 @@ function PersistentTogglePill({
               /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                 "div",
                 {
-                  className: `dsh-astra-title${isPersistentVisual ? " dsh-astra-title--violet" : ""}`,
+                  className: `dsh-astra-title${isPersistentVisual ? " dsh-astra-title--violet" : isUltraVisual ? " dsh-astra-title--ultra" : ""}`,
                   "data-persistent-header-title": true,
                   children: headerTitle
                 }
@@ -3090,6 +3201,40 @@ function PersistentTogglePill({
               onVisualChange: setSliderVisual
             }
           ) }),
+          ultraActive && ultraSelectableEfforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-ultra-bar", "data-ultra-effort-picker": true, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-ultra-label", children: "Effort" }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-ultra-chips", role: "radiogroup", "aria-label": "Ultra reasoning effort", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+                "button",
+                {
+                  type: "button",
+                  role: "radio",
+                  "aria-checked": !customUltraEffort,
+                  className: `dsh-astra-ultra-chip${!customUltraEffort ? " dsh-astra-ultra-chip--selected" : ""}`,
+                  title: "Auto: uses xhigh when available, otherwise max reasoning tier",
+                  disabled: busy,
+                  onClick: () => handlePickUltraEffort("auto"),
+                  children: "Auto"
+                }
+              ),
+              ultraSelectableEfforts.map((effort) => {
+                const isSelected = customUltraEffort?.toLowerCase() === effort.id.toLowerCase();
+                return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+                  "button",
+                  {
+                    type: "button",
+                    role: "radio",
+                    "aria-checked": isSelected,
+                    className: `dsh-astra-ultra-chip${isSelected ? " dsh-astra-ultra-chip--selected" : ""}`,
+                    disabled: busy,
+                    onClick: () => handlePickUltraEffort(effort.id),
+                    children: formatCompactEffortLabel(effort.id, effort.label)
+                  },
+                  effort.id
+                );
+              })
+            ] })
+          ] }),
           active && state.status !== "armed" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-active-bar", children: [
             state.status === "running" || state.status === "recovering" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
               "button",
@@ -4311,6 +4456,17 @@ var PERSISTENT_MODE_CSS = `
   color: color-mix(in srgb, #6366f1 84%, var(--dsw-alias-label-primary, #111827));
 }
 
+.dsh-astra-effort-pill[data-effort-tier="ultra"] {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(234, 88, 12, 0.12));
+  border-color: rgba(245, 158, 11, 0.36);
+  color: color-mix(in srgb, #d97706 84%, var(--dsw-alias-label-primary, #111827));
+  font-weight: 600;
+}
+
+.dsh-astra-effort-pill[data-effort-tier="ultra"]:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(234, 88, 12, 0.18));
+}
+
 .dsh-astra-effort-pill:focus-visible {
   box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #4d6bfe));
 }
@@ -4422,6 +4578,13 @@ var PERSISTENT_MODE_CSS = `
     0 0 20px rgba(124, 58, 237, 0.16);
 }
 
+.dsh-astra-card--ultra {
+  border-color: rgba(245, 158, 11, 0.38);
+  box-shadow:
+    var(--dsw-elevation-prominent, 0 12px 28px rgba(15, 23, 42, 0.16)),
+    0 0 18px rgba(245, 158, 11, 0.14);
+}
+
 .dark .dsh-astra-card--cosmic {
   border-color: rgba(167, 139, 250, 0.38);
   box-shadow:
@@ -4513,6 +4676,10 @@ var PERSISTENT_MODE_CSS = `
 
 .dsh-astra-title--violet {
   color: color-mix(in srgb, #8b5cf6 82%, var(--dsw-alias-label-primary, #111827));
+}
+
+.dsh-astra-title--ultra {
+  color: color-mix(in srgb, #d97706 84%, var(--dsw-alias-label-primary, #111827));
 }
 
 .dsh-astra-subtitle {
@@ -4660,10 +4827,16 @@ var PERSISTENT_MODE_CSS = `
   border-radius: 999px;
   background: linear-gradient(90deg, #4b7cf8 0%, #5c8dff 58%, #74a4ff 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  transition: background 0.25s ease;
 }
 
 .dark .dsh-astra-blue-fill {
   background: linear-gradient(90deg, #0d7dff 0%, #2494ff 65%, #3ea5ff 100%);
+}
+
+.dsh-astra-blue-fill--ultra,
+.dark .dsh-astra-blue-fill--ultra {
+  background: linear-gradient(90deg, #4b7cf8 0%, #6366f1 48%, #f59e0b 100%);
 }
 
 .dsh-astra-smooth {
@@ -4778,6 +4951,61 @@ var PERSISTENT_MODE_CSS = `
   width: 34px;
   height: 34px;
   pointer-events: none;
+}
+
+/* Compact Ultra Effort Override Row */
+.dsh-astra-ultra-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l1, rgba(15, 23, 42, 0.08));
+}
+
+.dsh-astra-ultra-label {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
+  letter-spacing: 0.01em;
+}
+
+.dsh-astra-ultra-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 3px;
+  min-width: 0;
+}
+
+.dsh-astra-ultra-chip {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: var(--dsw-alias-bg-module-platform, rgba(128, 128, 128, 0.08));
+  color: var(--dsw-alias-label-secondary, #6b7280);
+  font-size: 10.5px;
+  font-weight: 500;
+  font-family: inherit;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.dsh-astra-ultra-chip:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.14));
+  color: var(--dsw-alias-label-primary, #111827);
+}
+
+.dsh-astra-ultra-chip--selected {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.42);
+  color: color-mix(in srgb, #d97706 84%, var(--dsw-alias-label-primary, #111827));
+  font-weight: 600;
 }
 
 /* Compact Active Controls Bar */

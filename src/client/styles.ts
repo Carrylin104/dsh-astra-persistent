@@ -218,6 +218,17 @@ export const PERSISTENT_MODE_CSS = `
   color: color-mix(in srgb, #6366f1 84%, var(--dsw-alias-label-primary, #111827));
 }
 
+.dsh-astra-effort-pill[data-effort-tier="ultra"] {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(234, 88, 12, 0.12));
+  border-color: rgba(245, 158, 11, 0.36);
+  color: color-mix(in srgb, #d97706 84%, var(--dsw-alias-label-primary, #111827));
+  font-weight: 600;
+}
+
+.dsh-astra-effort-pill[data-effort-tier="ultra"]:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(234, 88, 12, 0.18));
+}
+
 .dsh-astra-effort-pill:focus-visible {
   box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #4d6bfe));
 }
@@ -329,6 +340,13 @@ export const PERSISTENT_MODE_CSS = `
     0 0 20px rgba(124, 58, 237, 0.16);
 }
 
+.dsh-astra-card--ultra {
+  border-color: rgba(245, 158, 11, 0.38);
+  box-shadow:
+    var(--dsw-elevation-prominent, 0 12px 28px rgba(15, 23, 42, 0.16)),
+    0 0 18px rgba(245, 158, 11, 0.14);
+}
+
 .dark .dsh-astra-card--cosmic {
   border-color: rgba(167, 139, 250, 0.38);
   box-shadow:
@@ -420,6 +438,10 @@ export const PERSISTENT_MODE_CSS = `
 
 .dsh-astra-title--violet {
   color: color-mix(in srgb, #8b5cf6 82%, var(--dsw-alias-label-primary, #111827));
+}
+
+.dsh-astra-title--ultra {
+  color: color-mix(in srgb, #d97706 84%, var(--dsw-alias-label-primary, #111827));
 }
 
 .dsh-astra-subtitle {
@@ -567,10 +589,16 @@ export const PERSISTENT_MODE_CSS = `
   border-radius: 999px;
   background: linear-gradient(90deg, #4b7cf8 0%, #5c8dff 58%, #74a4ff 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  transition: background 0.25s ease;
 }
 
 .dark .dsh-astra-blue-fill {
   background: linear-gradient(90deg, #0d7dff 0%, #2494ff 65%, #3ea5ff 100%);
+}
+
+.dsh-astra-blue-fill--ultra,
+.dark .dsh-astra-blue-fill--ultra {
+  background: linear-gradient(90deg, #4b7cf8 0%, #6366f1 48%, #f59e0b 100%);
 }
 
 .dsh-astra-smooth {
@@ -685,6 +713,61 @@ export const PERSISTENT_MODE_CSS = `
   width: 34px;
   height: 34px;
   pointer-events: none;
+}
+
+/* Compact Ultra Effort Override Row */
+.dsh-astra-ultra-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l1, rgba(15, 23, 42, 0.08));
+}
+
+.dsh-astra-ultra-label {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
+  letter-spacing: 0.01em;
+}
+
+.dsh-astra-ultra-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 3px;
+  min-width: 0;
+}
+
+.dsh-astra-ultra-chip {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: var(--dsw-alias-bg-module-platform, rgba(128, 128, 128, 0.08));
+  color: var(--dsw-alias-label-secondary, #6b7280);
+  font-size: 10.5px;
+  font-weight: 500;
+  font-family: inherit;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.dsh-astra-ultra-chip:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.14));
+  color: var(--dsw-alias-label-primary, #111827);
+}
+
+.dsh-astra-ultra-chip--selected {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.42);
+  color: color-mix(in srgb, #d97706 84%, var(--dsw-alias-label-primary, #111827));
+  font-weight: 600;
 }
 
 /* Compact Active Controls Bar */

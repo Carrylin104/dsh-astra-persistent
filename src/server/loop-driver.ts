@@ -15,6 +15,7 @@ import {
   buildContinuationMessage,
   buildDynamicTelemetryContext,
   buildStaticProtocolPrompt,
+  buildUltraSubagentProtocolPrompt,
 } from './prompts.ts';
 import type { PersistentModeService } from './service.ts';
 import type { TurnProgressObservation } from './stagnation.ts';
@@ -267,7 +268,7 @@ export function attachPersistentLoopDriver(
     schedules.set(sessionId, { timer, controller });
   }
 
-  // 1. Register static protocol section & dynamic telemetry context on ctx.systemPrompt
+  // 1. Register static protocol section, Ultra subagent section & dynamic telemetry context
   const disposeSection = ctx.systemPrompt.section({
     name: 'persistent-mode:protocol',
     order: 2450, // Immediately after TOOL_GOAL (2400)
@@ -276,6 +277,17 @@ export function attachPersistentLoopDriver(
       const sessionId = context.session?.id ?? context.agent?.id;
       if (!sessionId || !service.isSessionPromptEnabled(sessionId)) return '';
       return buildStaticProtocolPrompt();
+    },
+  });
+
+  const disposeUltraSection = ctx.systemPrompt.section({
+    name: 'persistent-mode:ultra-subagents',
+    order: 2455,
+    interpolate: false,
+    text: (context) => {
+      const sessionId = context.session?.id ?? context.agent?.id;
+      if (!sessionId || !service.isUltraActive(sessionId)) return '';
+      return buildUltraSubagentProtocolPrompt();
     },
   });
 
@@ -510,6 +522,7 @@ export function attachPersistentLoopDriver(
       disposeAgentDisposed();
       disposeSessionListener();
       disposeContext();
+      disposeUltraSection();
       disposeSection();
     },
   };

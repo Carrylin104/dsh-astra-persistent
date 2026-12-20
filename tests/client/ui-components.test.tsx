@@ -7,6 +7,7 @@ import { PersistentTogglePill } from '../../src/client/components/PersistentTogg
 import {
   createSessionModelBridge,
   inferMainstreamEfforts,
+  resolveUltraEffortId,
 } from '../../src/client/model-efforts.ts';
 import { PersistentClientStore } from '../../src/client/store.ts';
 import { PERSISTENT_MODE_CSS } from '../../src/client/styles.ts';
@@ -499,6 +500,168 @@ describe('Persistent Mode Web UI components', () => {
     expect(PERSISTENT_MODE_CSS).toContain('--dsw-specific-menu');
     expect(PERSISTENT_MODE_CSS).toContain('.dark .dsh-astra-track');
     expect(PERSISTENT_MODE_CSS).toContain('corner-shape: round');
+
+    store.dispose();
+  });
+
+  it('Ultra stop elevates reasoning effort to xhigh (or max fallback) and toggles Ultra subagent mode', async () => {
+    expect(resolveUltraEffortId([
+      { id: 'low', label: 'Low' },
+      { id: 'medium', label: 'Medium' },
+      { id: 'high', label: 'High' },
+      { id: 'xhigh', label: 'Extra High' },
+      { id: 'max', label: 'Max' },
+    ])).toBe('xhigh');
+    expect(resolveUltraEffortId([
+      { id: 'off', label: 'Off' },
+      { id: 'low', label: 'Low' },
+      { id: 'high', label: 'High' },
+      { id: 'max', label: 'Max' },
+    ])).toBe('max');
+    // Custom effort override wins when supported; falls back cleanly if unsupported
+    expect(resolveUltraEffortId([
+      { id: 'off', label: 'Off' },
+      { id: 'low', label: 'Low' },
+      { id: 'high', label: 'High' },
+      { id: 'max', label: 'Max' },
+    ], 'high')).toBe('high');
+    expect(resolveUltraEffortId([
+      { id: 'off', label: 'Off' },
+      { id: 'low', label: 'Low' },
+      { id: 'high', label: 'High' },
+      { id: 'max', label: 'Max' },
+    ], 'xhigh')).toBe('max');
+
+    const selectedCalls: Array<{ provider: string; model: string; reasoningEffort?: string }> = [];
+    const ultraCalls: boolean[] = [];
+    let current = { provider: 'a12', model: 'gpt-6-astra', reasoningEffort: 'max' };
+    const listeners = new Set<() => void>();
+
+    const mockDirectory = {
+      store: {
+        getSnapshot: () => ({
+          status: 'ready',
+          current,
+          groups: [
+            {
+              id: 'a12',
+              name: 'A12',
+              models: [
+                {
+                  id: 'gpt-6-astra',
+                  name: 'GPT-6 Astra',
+                  reasoning: {
+                    defaultEffort: 'medium',
+                    efforts: [
+                      { id: 'low' },
+                      { id: 'medium' },
+                      { id: 'high' },
+                      { id: 'xhigh' },
+                      { id: 'max' },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+        subscribe: (fn: () => void) => {
+          listeners.add(fn);
+          return () => listeners.delete(fn);
+        },
+      },
+      load: vi.fn(async () => {}),
+      select: vi.fn(async (sel: { provider: string; model: string; reasoningEffort?: string }) => {
+        selectedCalls.push(sel);
+        current = {
+          provider: sel.provider,
+          model: sel.model,
+          reasoningEffort: sel.reasoningEffort ?? 'medium',
+        };
+        for (const fn of listeners) fn();
+        return true;
+      }),
+    };
+
+    const bridge = createSessionModelBridge(mockDirectory, true, () => 'en');
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/ultra') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { enabled: boolean; effort?: string };
+        ultraCalls.push(body.enabled);
+        return new Response(JSON.stringify({
+          state: makeState({
+            status: 'inactive',
+            goal: '',
+            ultraMode: body.enabled,
+            ultraEffort: body.effort && body.effort !== 'auto' ? body.effort : undefined,
+          }),
+          serverTime: Date.now(),
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        config: DEFAULT_PERSISTENT_CONFIG,
+        state: makeState({ status: 'inactive', goal: '' }),
+        serverTime: Date.now(),
+      }), { status: 200 });
+    });
+
+    const store = new PersistentClientStore({
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      enableSse: false,
+    });
+    store.hydrateForTest(makeState({ status: 'inactive', goal: '' }));
+
+    const { container } = render(
+      <AstraModelEffortSeat
+        sessionId="sess-ui-1"
+        store={store}
+        locale="en"
+        modelBridge={bridge}
+      />,
+    );
+
+    const effortBtn = container.querySelector('[data-astra-effort-trigger]') as HTMLButtonElement;
+    expect(effortBtn.textContent).toBe('Max');
+
+    // Open slider and step right from Max -> Ultra
+    fireEvent.click(effortBtn);
+    const dialog = screen.getByRole('dialog');
+    const slider = dialog.querySelector('[data-persistent-slider]') as HTMLElement;
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+
+    await waitFor(() => {
+      expect(selectedCalls).toContainEqual({
+        provider: 'a12',
+        model: 'gpt-6-astra',
+        reasoningEffort: 'xhigh',
+      });
+      expect(ultraCalls).toContain(true);
+      expect(effortBtn.textContent).toBe('Ultra');
+      expect(effortBtn.getAttribute('data-effort-tier')).toBe('ultra');
+      expect(dialog.querySelector('[data-persistent-header-title]')?.textContent).toBe('Ultra');
+      expect(dialog.querySelector('[data-persistent-subtitle]')?.textContent).toContain('xhigh + Subagents');
+      expect(dialog.querySelector('[data-ultra-effort-picker]')).toBeTruthy();
+    });
+
+    // Pick a custom Ultra effort (`High`) right from the inline Effort picker
+    const picker = dialog.querySelector('[data-ultra-effort-picker]') as HTMLElement;
+    const highChip = Array.from(picker.querySelectorAll('button')).find(b => b.textContent === 'High')!;
+    fireEvent.click(highChip);
+    await waitFor(() => {
+      expect(selectedCalls).toContainEqual({
+        provider: 'a12',
+        model: 'gpt-6-astra',
+        reasoningEffort: 'high',
+      });
+      expect(dialog.querySelector('[data-persistent-subtitle]')?.textContent).toContain('high + Subagents');
+    });
+
+    // Step left from Ultra -> Max disables Ultra mode cleanly
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+    await waitFor(() => {
+      expect(ultraCalls).toContain(false);
+      expect(effortBtn.textContent).toBe('Max');
+    });
 
     store.dispose();
   });

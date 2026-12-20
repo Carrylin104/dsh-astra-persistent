@@ -437,6 +437,8 @@ export function AstraCosmicSlider({
 
   // Compute liquid thumb position & blue fill width
   const blueFillWidth = Math.max(ROW_HEIGHT, Math.min(TRACK_WIDTH, currentX + THUMB_RADIUS + 2.5));
+  const activeStopId = stops[isDragging ? previewIndex : safeIndex]?.id;
+  const isUltraFill = !persistentActive && cosmicStrength < 0.35 && activeStopId === '__ultra__';
   const isOrbViolet = phase === 'holding' || phase === 'persistent';
   const ringCircumference = 2 * Math.PI * 15;
   const ringOffset = ringCircumference * (1 - holdProgress);
@@ -466,9 +468,9 @@ export function AstraCosmicSlider({
     >
       {/* Layer 1: Left Stadium Track (Blue Progress + Cosmic Aurora/Nebula + Starfield Canvas + Stop Dots) */}
       <div className="dsh-astra-track">
-        {/* Normal Blue Progress Fill */}
+        {/* Normal Blue (or Ultra Gold) Progress Fill */}
         <div
-          className={`dsh-astra-blue-fill${!isDragging ? ' dsh-astra-smooth' : ''}`}
+          className={`dsh-astra-blue-fill${isUltraFill ? ' dsh-astra-blue-fill--ultra' : ''}${!isDragging ? ' dsh-astra-smooth' : ''}`}
           style={{
             width: `${(blueFillWidth / TRACK_WIDTH) * 100}%`,
             opacity: Math.max(0, 1 - cosmicStrength * 1.15),

@@ -1,6 +1,6 @@
 {
   "name": "dsh-astra-persistent",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "All-in-one GPT-6.3 Astra Persistent Mode + Auto-Reasoning plugin for DeepSeek Harness (DSH) — theme-following embedded reasoning & Persistent cosmic metaball slider, automatic mainstream model reasoning configuration, upstream effort sync, autonomous long-horizon loop, and Web UI.",
   "author": {
     "name": "Carryli",
@@ -93,7 +93,7 @@
       "preferred": "npm",
       "npm": "dsh-astra-persistent",
       "git": "https://github.com/Carrylin104/dsh-astra-persistent.git",
-      "tarball": "https://github.com/Carrylin104/dsh-astra-persistent/releases/download/v0.3.0/dsh-astra-persistent-0.3.0.tgz"
+      "tarball": "https://github.com/Carrylin104/dsh-astra-persistent/releases/download/v0.4.0/dsh-astra-persistent-0.4.0.tgz"
     },
     "compatibility": {
       "dsh": ">=0.2.0-alpha.0",

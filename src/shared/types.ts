@@ -116,6 +116,10 @@ export interface PersistentSessionState {
   readonly finalReport?: PersistentFinalReport;
   /** Human-readable explanation when stopped or paused. */
   readonly stopReason?: string;
+  /** Codex-style Ultra Mode: pairs xhigh/top reasoning with aggressive parallel subagent orchestration. */
+  readonly ultraMode?: boolean;
+  /** Optional custom reasoning effort for Ultra Mode (`'auto'` = xhigh or max tier, or an explicit effort id). */
+  readonly ultraEffort?: string;
   /** Last mutation timestamp (epoch ms). */
   readonly updatedAt: number;
 }
@@ -203,6 +207,11 @@ export interface StartPersistentInput extends ArmPersistentInput {
 export interface ExtendPersistentInput {
   readonly addMinutes?: number;
   readonly addTurns?: number;
+}
+
+export interface SetUltraInput {
+  readonly enabled: boolean;
+  readonly effort?: string;
 }
 
 export interface RecordCheckpointInput {

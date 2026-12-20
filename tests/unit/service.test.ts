@@ -235,4 +235,29 @@ describe('PersistentModeService state machine', () => {
     expect(service.getState('s-timer').status).toBe('stopped_budget');
     service.dispose();
   });
+
+  it('toggles Codex-style Ultra Mode independently and preserves it across arm/dismiss', () => {
+    const service = new PersistentModeService({ storage: null });
+
+    expect(service.isUltraActive('s-ultra')).toBe(false);
+    const enabled = service.setUltraMode('s-ultra', true);
+    expect(enabled.status).toBe('inactive');
+    expect(enabled.ultraMode).toBe(true);
+    expect(service.isUltraActive('s-ultra')).toBe(true);
+
+    // Arming & dismissing Persistent Mode preserves Ultra Mode
+    const armed = service.arm('s-ultra', { durationMinutes: 60 });
+    expect(armed.ultraMode).toBe(true);
+    const dismissed = service.dismiss('s-ultra');
+    expect(dismissed.status).toBe('inactive');
+    expect(dismissed.ultraMode).toBe(true);
+    expect(service.isUltraActive('s-ultra')).toBe(true);
+
+    // Disabling Ultra Mode clears state cleanly
+    const disabled = service.setUltraMode('s-ultra', false);
+    expect(disabled.ultraMode).toBeFalsy();
+    expect(service.isUltraActive('s-ultra')).toBe(false);
+
+    service.dispose();
+  });
 });

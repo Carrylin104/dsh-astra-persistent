@@ -5,6 +5,16 @@ All notable changes to `dsh-astra-persistent` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-20
+
+### Added
+- **Codex-Style `Ultra` Mode (`xhigh` + Proactive Parallel Subagent Orchestration)**:
+  - Added an `Ultra` stop at the top of the Astra reasoning slider (right before the `∞` Persistent orb), plus `/ultra [on|off|status]` and `/persistent ultra [on|off]` slash commands and `POST /api/plugins/persistent-mode/sessions/:id/ultra` REST endpoint.
+  - Selecting `Ultra` automatically elevates the model's wire `reasoningEffort` to `xhigh` (or the model's highest supported tier such as `max` on DeepSeek V4.1 / `high` on 3-tier models) AND injects a session-scoped `persistent-mode:ultra-subagents` system prompt guiding aggressive parallel fan-out across DSH's native subagent tools (`subagent`, `subagent_fork`, `list_agents`, `wait_agent`, `send_message`, `team_task_*`) with parallel reconnaissance, disjoint-scope parallel edits, and independent adversarial verification.
+  - Works standalone OR combined orthogonally with `∞ Persistent` (`Ultra · Persistent`).
+- **Compact All-English Effort Pill & Full 4-Tier DeepSeek Support**:
+  - Compacted popover card (`252px` wide, `34px` tall slider), removed the `off` filter on `deepseek-account` / `deepseek-official` so all 4 tiers (`Off / Low / High / Max`) plus `Ultra` are selectable, and standardized the composer seat & slider UI to clean all-English copy with tier-tinted pill styling.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added

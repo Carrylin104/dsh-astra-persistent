@@ -48,6 +48,11 @@ const ResumeSchema = z.object({
   wake: z.boolean().optional(),
 });
 
+const UltraSchema = z.object({
+  enabled: z.boolean(),
+  effort: z.string().trim().min(1).max(32).optional(),
+});
+
 const ConfigPatchSchema = z.object({
   defaultDurationMinutes: z.number().finite().min(1).max(1440).optional(),
   maxDurationMinutes: z.number().finite().min(1).max(1440).optional(),
@@ -345,6 +350,17 @@ export function mountPersistentHttpBridge(
         if (method === 'POST' && action === 'dismiss') {
           controller.cancelScheduled(sessionId);
           const state = service.dismiss(sessionId);
+          sendJson(res, 200, { state, clock: service.getClockSnapshot(sessionId), serverTime: Date.now() });
+          return;
+        }
+
+        if (method === 'POST' && action === 'ultra') {
+          const parsed = UltraSchema.safeParse(await readJsonBody(req));
+          if (!parsed.success) {
+            sendJson(res, 400, { error: 'Invalid ultra payload', details: parsed.error.issues });
+            return;
+          }
+          const state = service.setUltraMode(sessionId, parsed.data.enabled, parsed.data.effort);
           sendJson(res, 200, { state, clock: service.getClockSnapshot(sessionId), serverTime: Date.now() });
           return;
         }

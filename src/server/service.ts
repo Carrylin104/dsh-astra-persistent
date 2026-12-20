@@ -221,12 +221,50 @@ export class PersistentModeService {
       || state.status === 'paused_need_input';
   }
 
+  isUltraActive(sessionId: string): boolean {
+    return this.sessions.get(sessionId)?.ultraMode === true;
+  }
+
+  setUltraMode(sessionId: string, enabled: boolean, effort?: string): PersistentSessionState {
+    const existing = this.sessions.get(sessionId) ?? this.createInactiveState(sessionId);
+    const normalizedEffort = effort !== undefined
+      ? (effort.trim().toLowerCase() || 'auto')
+      : existing.ultraEffort;
+    const nextEffort = normalizedEffort === 'auto' ? undefined : normalizedEffort;
+
+    if (Boolean(existing.ultraMode) === enabled && existing.ultraEffort === nextEffort) {
+      return existing;
+    }
+    const now = this.now();
+    if (!enabled && existing.status === 'inactive' && nextEffort === undefined) {
+      this.sessions.delete(sessionId);
+      this.storage?.deleteSession(sessionId);
+      const inactive = this.createInactiveState(sessionId);
+      this.broadcast({
+        type: 'state',
+        sessionId,
+        state: inactive,
+        serverTime: now,
+      });
+      return inactive;
+    }
+    return this.commit({
+      ...existing,
+      ultraMode: enabled,
+      ultraEffort: nextEffort,
+      updatedAt: now,
+    });
+  }
+
   /**
    * Arm persistent mode before the user sends their goal message.
    */
   arm(sessionId: string, input: ArmPersistentInput = {}): PersistentSessionState {
     this.clearDeadlineTimer(sessionId);
     this.compactedThisRun.delete(sessionId);
+    const previousSession = this.sessions.get(sessionId);
+    const previousUltra = previousSession?.ultraMode === true;
+    const previousUltraEffort = previousSession?.ultraEffort;
     const durationMin = clampDurationMinutes(
       input.durationMinutes ?? this.config.defaultDurationMinutes,
       this.config.maxDurationMinutes,
@@ -249,6 +287,8 @@ export class PersistentModeService {
       steeringHistory: [],
       consecutiveErrors: 0,
       stagnationCount: 0,
+      ...(previousUltra ? { ultraMode: true } : {}),
+      ...(previousUltraEffort ? { ultraEffort: previousUltraEffort } : {}),
       updatedAt: now,
     };
     return this.commit(next);
@@ -294,6 +334,8 @@ export class PersistentModeService {
       steeringHistory: [],
       consecutiveErrors: 0,
       stagnationCount: 0,
+      ...(existing?.ultraMode ? { ultraMode: true } : {}),
+      ...(existing?.ultraEffort ? { ultraEffort: existing.ultraEffort } : {}),
       updatedAt: now,
     };
 
@@ -503,6 +545,18 @@ export class PersistentModeService {
   dismiss(sessionId: string): PersistentSessionState {
     this.clearDeadlineTimer(sessionId);
     this.compactedThisRun.delete(sessionId);
+    const prev = this.sessions.get(sessionId);
+    const preserveUltra = prev?.ultraMode === true;
+    const preserveUltraEffort = prev?.ultraEffort;
+    const now = this.now();
+    if (preserveUltra || preserveUltraEffort) {
+      return this.commit({
+        ...this.createInactiveState(sessionId),
+        ...(preserveUltra ? { ultraMode: true } : {}),
+        ...(preserveUltraEffort ? { ultraEffort: preserveUltraEffort } : {}),
+        updatedAt: now,
+      });
+    }
     this.sessions.delete(sessionId);
     this.storage?.deleteSession(sessionId);
     const inactive = this.createInactiveState(sessionId);
@@ -510,7 +564,7 @@ export class PersistentModeService {
       type: 'state',
       sessionId,
       state: inactive,
-      serverTime: this.now(),
+      serverTime: now,
     });
     return inactive;
   }

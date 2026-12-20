@@ -42,7 +42,14 @@ export { AstraModelEffortSeat } from './components/AstraModelEffortSeat.tsx';
 export { PersistentTogglePill } from './components/PersistentTogglePill.tsx';
 export { PersistentStatusDock } from './components/PersistentStatusDock.tsx';
 export { PersistentSettingsSection } from './components/PersistentSettingsSection.tsx';
-export { createSessionModelBridge, formatEffortLabel, inferMainstreamEfforts } from './model-efforts.ts';
+export {
+  createSessionModelBridge,
+  formatCompactEffortLabel,
+  formatEffortLabel,
+  inferMainstreamEfforts,
+  resolveUltraEffortId,
+  ULTRA_STOP_ID,
+} from './model-efforts.ts';
 
 export const inject = ['slots'] as const;
 

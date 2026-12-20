@@ -162,6 +162,15 @@ describe('HTTP + SSE bridge (ctx.webServer)', () => {
     expect(dismissRes.statusCode).toBe(200);
     expect(dismissRes.json<{ state: { status: string } }>().state.status).toBe('inactive');
 
+    // POST /ultra toggle + validation
+    expect((await invoke('POST', '/sessions/s-http-1/ultra', { enabled: 'yes' })).statusCode).toBe(400);
+    const ultraOn = await invoke('POST', '/sessions/s-http-1/ultra', { enabled: true });
+    expect(ultraOn.statusCode).toBe(200);
+    expect(ultraOn.json<{ state: { ultraMode?: boolean } }>().state.ultraMode).toBe(true);
+    const ultraOff = await invoke('POST', '/sessions/s-http-1/ultra', { enabled: false });
+    expect(ultraOff.statusCode).toBe(200);
+    expect(ultraOff.json<{ state: { ultraMode?: boolean } }>().state.ultraMode).toBeFalsy();
+
     // Unknown route -> 404
     const notFound = await invoke('GET', '/does-not-exist');
     expect(notFound.statusCode).toBe(404);

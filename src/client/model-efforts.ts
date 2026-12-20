@@ -54,7 +54,35 @@ export interface SessionModelBridge {
   select(selection: { provider: string; model: string; reasoningEffort?: string }): Promise<boolean>;
 }
 
+export const ULTRA_STOP_ID = '__ultra__';
+
 const EFFORT_ORDER: readonly string[] = ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+
+/**
+ * Resolve the underlying wire `reasoningEffort` used when Codex-style Ultra Mode
+ * is selected: prefers `xhigh` (matching Codex Ultra = xhigh + aggressive
+ * subagents), falling back to `max`, then `high`, then the highest non-off tier.
+ */
+export function resolveUltraEffortId(
+  efforts: readonly ModelEffortOption[],
+  preferredEffort?: string,
+): string | undefined {
+  if (efforts.length === 0) return undefined;
+  const byLower = new Map(efforts.map(e => [e.id.trim().toLowerCase(), e.id]));
+  if (preferredEffort && preferredEffort.trim().toLowerCase() !== 'auto') {
+    const exact = byLower.get(preferredEffort.trim().toLowerCase());
+    if (exact) return exact;
+  }
+  if (byLower.has('xhigh')) return byLower.get('xhigh');
+  if (byLower.has('max')) return byLower.get('max');
+  if (byLower.has('high')) return byLower.get('high');
+  for (let i = efforts.length - 1; i >= 0; i--) {
+    const id = efforts[i]!.id;
+    const lower = id.trim().toLowerCase();
+    if (lower !== 'off' && lower !== 'none') return id;
+  }
+  return efforts[efforts.length - 1]?.id;
+}
 
 /**
  * Fallback effort profiles for mainstream model families when DSH's catalog

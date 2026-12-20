@@ -31,6 +31,8 @@ import { translate, type PersistentLocale } from '../../shared/i18n.ts';
 import { isActivePersistentStatus } from '../../shared/types.ts';
 import {
   formatCompactEffortLabel,
+  resolveUltraEffortId,
+  ULTRA_STOP_ID,
   type SessionModelBridge,
 } from '../model-efforts.ts';
 import {
@@ -193,15 +195,30 @@ export function PersistentTogglePill({
   }, [open]);
 
   const active = isActivePersistentStatus(state.status);
+  const ultraActive = state.ultraMode === true;
   const effectiveNow = state.pausedAt ?? now;
   const remainingMs = state.deadlineAt !== undefined
     ? Math.max(0, state.deadlineAt - effectiveNow)
     : state.budgetMs;
 
-  // Build slider stops: prefer real model reasoning efforts when available;
-  // otherwise seamlessly use duration budget presets so every model gets the slider.
+  // Build slider stops: prefer real model reasoning efforts + Codex-style `Ultra`
+  // stop (`xhigh`/top effort + proactive parallel subagents); otherwise use duration presets.
   const activeChoice = modelSnap.activeChoice;
   const hasModelEfforts = Boolean(modelSnap.available && activeChoice && activeChoice.efforts.length >= 2);
+  const customUltraEffort = state.ultraEffort;
+  const ultraWireEffort = useMemo(
+    () => (hasModelEfforts && activeChoice ? resolveUltraEffortId(activeChoice.efforts, customUltraEffort) : undefined),
+    [hasModelEfforts, activeChoice, customUltraEffort],
+  );
+  const ultraSelectableEfforts = useMemo(
+    () => (hasModelEfforts && activeChoice
+      ? activeChoice.efforts.filter(e => {
+          const lower = e.id.trim().toLowerCase();
+          return lower !== 'off' && lower !== 'none';
+        })
+      : []),
+    [hasModelEfforts, activeChoice],
+  );
 
   const budgetPresets = useMemo(
     () => DURATION_PRESETS_MINUTES.filter(m => m <= config.maxDurationMinutes),
@@ -210,13 +227,19 @@ export function PersistentTogglePill({
 
   const sliderStops: readonly AstraSliderStop[] = useMemo(() => {
     if (hasModelEfforts && activeChoice) {
-      return activeChoice.efforts.map(e => ({ id: e.id, label: e.label }));
+      return [
+        ...activeChoice.efforts.map(e => ({ id: e.id, label: e.label })),
+        { id: ULTRA_STOP_ID, label: 'Ultra' },
+      ];
     }
     return budgetPresets.map(m => ({ id: String(m), label: formatPresetMinutes(m) }));
   }, [hasModelEfforts, activeChoice, budgetPresets]);
 
   const selectedStopIndex = useMemo(() => {
     if (hasModelEfforts && activeChoice) {
+      if (ultraActive) {
+        return sliderStops.length - 1;
+      }
       const currentEffort = modelSnap.current?.reasoningEffort ?? activeChoice.defaultEffort;
       if (currentEffort) {
         const idx = activeChoice.efforts.findIndex(e => e.id === currentEffort);
@@ -234,7 +257,7 @@ export function PersistentTogglePill({
       }
     });
     return bestIdx;
-  }, [hasModelEfforts, activeChoice, modelSnap.current?.reasoningEffort, budgetPresets, durationMinutes]);
+  }, [hasModelEfforts, activeChoice, ultraActive, sliderStops.length, modelSnap.current?.reasoningEffort, budgetPresets, durationMinutes]);
 
   const runAction = useCallback(async (fn: () => Promise<unknown>, closeAfter = false): Promise<void> => {
     setBusy(true);
@@ -251,9 +274,27 @@ export function PersistentTogglePill({
 
   const handleSelectStop = useCallback((index: number) => {
     if (hasModelEfforts && activeChoice && modelBridge) {
+      const stop = sliderStops[index];
+      if (!stop) return;
+      if (stop.id === ULTRA_STOP_ID) {
+        void runAction(async () => {
+          if (ultraWireEffort) {
+            await modelBridge.select({
+              provider: activeChoice.providerId,
+              model: activeChoice.modelId,
+              reasoningEffort: ultraWireEffort,
+            });
+          }
+          await store.setUltra(sessionId, true);
+        });
+        return;
+      }
       const effort = activeChoice.efforts[index];
       if (!effort) return;
       void runAction(async () => {
+        if (ultraActive) {
+          await store.setUltra(sessionId, false);
+        }
         await modelBridge.select({
           provider: activeChoice.providerId,
           model: activeChoice.modelId,
@@ -266,7 +307,7 @@ export function PersistentTogglePill({
     if (mins !== undefined) {
       setDurationMinutes(mins);
     }
-  }, [hasModelEfforts, activeChoice, modelBridge, budgetPresets, runAction]);
+  }, [hasModelEfforts, activeChoice, modelBridge, sliderStops, ultraWireEffort, ultraActive, store, sessionId, budgetPresets, runAction]);
 
   const handleEngagePersistent = useCallback(() => {
     void runAction(async () => {
@@ -307,6 +348,21 @@ export function PersistentTogglePill({
         await store.stop(sessionId, true);
       }
       if (hasModelEfforts && activeChoice && modelBridge) {
+        const stop = sliderStops[targetIndex];
+        if (stop?.id === ULTRA_STOP_ID) {
+          if (ultraWireEffort) {
+            await modelBridge.select({
+              provider: activeChoice.providerId,
+              model: activeChoice.modelId,
+              reasoningEffort: ultraWireEffort,
+            });
+          }
+          await store.setUltra(sessionId, true);
+          return;
+        }
+        if (ultraActive) {
+          await store.setUltra(sessionId, false);
+        }
         const effort = activeChoice.efforts[targetIndex];
         if (effort) {
           await modelBridge.select({
@@ -328,9 +384,27 @@ export function PersistentTogglePill({
     hasModelEfforts,
     activeChoice,
     modelBridge,
+    sliderStops,
+    ultraWireEffort,
+    ultraActive,
     budgetPresets,
     runAction,
   ]);
+
+  const handlePickUltraEffort = useCallback((choice: string) => {
+    if (!hasModelEfforts || !activeChoice || !modelBridge) return;
+    const nextWire = resolveUltraEffortId(activeChoice.efforts, choice);
+    void runAction(async () => {
+      if (nextWire) {
+        await modelBridge.select({
+          provider: activeChoice.providerId,
+          model: activeChoice.modelId,
+          reasoningEffort: nextWire,
+        });
+      }
+      await store.setUltra(sessionId, true, choice);
+    });
+  }, [hasModelEfforts, activeChoice, modelBridge, store, sessionId, runAction]);
 
   const handleResetOrExtend = () => {
     if (active && state.status !== 'armed') {
@@ -339,31 +413,36 @@ export function PersistentTogglePill({
       setDurationMinutes(config.defaultDurationMinutes);
       setMaxTurns(config.maxTurns);
       setRequireSelfAudit(config.requireSelfAudit);
-      if (hasModelEfforts && activeChoice && activeChoice.defaultEffort && modelBridge) {
-        void runAction(() =>
-          modelBridge.select({
+      void runAction(async () => {
+        if (ultraActive) {
+          await store.setUltra(sessionId, false);
+        }
+        if (hasModelEfforts && activeChoice && activeChoice.defaultEffort && modelBridge) {
+          await modelBridge.select({
             provider: activeChoice.providerId,
             model: activeChoice.modelId,
             reasoningEffort: activeChoice.defaultEffort,
-          }),
-        );
-      }
+          });
+        }
+      });
     }
   };
 
-  // Dynamic header copy following the GPT-6.3 Astra video choreography
+  // Dynamic header copy following the GPT-6.3 Astra & Codex Ultra choreography
   const isPersistentVisual =
     sliderVisual.phase === 'persistent'
     || sliderVisual.phase === 'holding'
     || sliderVisual.phase === 'approaching'
     || sliderVisual.phase === 'detaching';
 
+  const previewStop = sliderStops[sliderVisual.previewIndex] ?? sliderStops[selectedStopIndex];
+  const isUltraVisual = !isPersistentVisual && previewStop?.id === ULTRA_STOP_ID;
+
   const headerTitle = (() => {
     if (isPersistentVisual) {
-      return t('astra.persistent');
+      return ultraActive ? 'Ultra · Persistent' : t('astra.persistent');
     }
-    const stop = sliderStops[sliderVisual.previewIndex] ?? sliderStops[selectedStopIndex];
-    return stop?.label ?? t('brand.name');
+    return previewStop?.label ?? t('brand.name');
   })();
 
   const headerSubtitle = (() => {
@@ -372,6 +451,14 @@ export function PersistentTogglePill({
     }
     if (sliderVisual.phase === 'approaching' || sliderVisual.phase === 'detaching') {
       return { text: t('astra.quotaWarning'), clickable: false, tone: 'warn' as const };
+    }
+    if (isUltraVisual && activeChoice) {
+      const wireLabel = ultraWireEffort ?? 'xhigh';
+      return {
+        text: `${activeChoice.modelName} · ${wireLabel} + Subagents`,
+        clickable: modelSnap.choices.length > 0,
+        tone: 'ultra' as const,
+      };
     }
     if (activeChoice) {
       const budgetSuffix = active
@@ -399,12 +486,16 @@ export function PersistentTogglePill({
     ? sliderStops[selectedStopIndex]
     : undefined;
 
-  const activeEffortId = activeEffortStop?.id?.toLowerCase();
-  const activeEffortLabel = activeEffortStop
-    ? formatCompactEffortLabel(activeEffortStop.id, activeEffortStop.label)
-    : modelSnap.retainedEffort
-      ? formatCompactEffortLabel(modelSnap.retainedEffort, modelSnap.retainedEffort)
-      : undefined;
+  const activeEffortId = ultraActive
+    ? 'ultra'
+    : activeEffortStop?.id?.toLowerCase();
+  const activeEffortLabel = ultraActive
+    ? 'Ultra'
+    : activeEffortStop
+      ? formatCompactEffortLabel(activeEffortStop.id, activeEffortStop.label)
+      : modelSnap.retainedEffort
+        ? formatCompactEffortLabel(modelSnap.retainedEffort, modelSnap.retainedEffort)
+        : undefined;
 
   const isEffortPill = variant === 'effort-pill';
 
@@ -433,14 +524,15 @@ export function PersistentTogglePill({
       ].filter(Boolean).join(' ');
 
   const pillLabel = (() => {
+    const ultraPrefix = ultraActive ? 'Ultra · ' : '';
     if (state.status === 'armed') {
-      return `${t('pill.armed')} · ${formatPresetMinutes(Math.round(state.budgetMs / 60_000))}`;
+      return `${ultraPrefix}${t('pill.armed')} · ${formatPresetMinutes(Math.round(state.budgetMs / 60_000))}`;
     }
     if (state.status === 'running' || state.status === 'recovering') {
-      return formatDurationMs(remainingMs, { showSeconds: remainingMs < 120_000 });
+      return `${ultraPrefix}${formatDurationMs(remainingMs, { showSeconds: remainingMs < 120_000 })}`;
     }
     if (state.status === 'paused_user' || state.status === 'paused_need_input') {
-      return t(`status.${state.status}`);
+      return `${ultraPrefix}${t(`status.${state.status}`)}`;
     }
     return '';
   })();
@@ -459,7 +551,7 @@ export function PersistentTogglePill({
     ? createPortal(
         <div
           ref={popoverRef}
-          className={`dsh-astra-card${isPersistentVisual ? ' dsh-astra-card--cosmic' : ''}`}
+          className={`dsh-astra-card${isPersistentVisual ? ' dsh-astra-card--cosmic' : isUltraVisual ? ' dsh-astra-card--ultra' : ''}`}
           style={{ bottom: coords.bottom, left: coords.left }}
           role="dialog"
           aria-label={t('popover.title')}
@@ -490,7 +582,7 @@ export function PersistentTogglePill({
 
             <div className="dsh-astra-title-stack">
               <div
-                className={`dsh-astra-title${isPersistentVisual ? ' dsh-astra-title--violet' : ''}`}
+                className={`dsh-astra-title${isPersistentVisual ? ' dsh-astra-title--violet' : isUltraVisual ? ' dsh-astra-title--ultra' : ''}`}
                 data-persistent-header-title
               >
                 {headerTitle}
@@ -558,6 +650,42 @@ export function PersistentTogglePill({
               onVisualChange={setSliderVisual}
             />
           </div>
+
+          {/* Compact Ultra Effort Override Selector (Auto = xhigh/max, or pick any model tier) */}
+          {ultraActive && ultraSelectableEfforts.length > 0 && (
+            <div className="dsh-astra-ultra-bar" data-ultra-effort-picker>
+              <span className="dsh-astra-ultra-label">Effort</span>
+              <div className="dsh-astra-ultra-chips" role="radiogroup" aria-label="Ultra reasoning effort">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!customUltraEffort}
+                  className={`dsh-astra-ultra-chip${!customUltraEffort ? ' dsh-astra-ultra-chip--selected' : ''}`}
+                  title="Auto: uses xhigh when available, otherwise max reasoning tier"
+                  disabled={busy}
+                  onClick={() => handlePickUltraEffort('auto')}
+                >
+                  Auto
+                </button>
+                {ultraSelectableEfforts.map((effort) => {
+                  const isSelected = customUltraEffort?.toLowerCase() === effort.id.toLowerCase();
+                  return (
+                    <button
+                      key={effort.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      className={`dsh-astra-ultra-chip${isSelected ? ' dsh-astra-ultra-chip--selected' : ''}`}
+                      disabled={busy}
+                      onClick={() => handlePickUltraEffort(effort.id)}
+                    >
+                      {formatCompactEffortLabel(effort.id, effort.label)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Running / Paused Quick Control Bar (compact, appears only when session is active & started) */}
           {active && state.status !== 'armed' && (

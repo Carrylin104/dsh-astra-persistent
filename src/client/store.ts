@@ -218,6 +218,13 @@ export class PersistentClientStore {
     return this.postSessionAction(sessionId, 'dismiss', {});
   }
 
+  async setUltra(sessionId: string, enabled: boolean, effort?: string): Promise<PersistentSessionState> {
+    return this.postSessionAction(sessionId, 'ultra', {
+      enabled,
+      ...(effort !== undefined ? { effort } : {}),
+    });
+  }
+
   async saveConfig(patch: Partial<PersistentPluginConfig> & { reset?: boolean }): Promise<PersistentPluginConfig> {
     const res = await this.fetchFn(`${this.baseUrl}/config`, {
       method: 'PUT',
