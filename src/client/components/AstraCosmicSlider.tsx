@@ -45,16 +45,16 @@ export interface AstraCosmicSliderProps {
   }) => void;
 }
 
-const TOTAL_WIDTH = 280;
-const TRACK_WIDTH = 224;
-const ROW_HEIGHT = 44;
-const STOP_MIN_X = 22;
-const STOP_MAX_X = 202;
-const ORB_CENTER_X = 258;
-const ORB_RADIUS = 19.5;
-const THUMB_RADIUS = 18.5;
-const ENGAGE_ZONE_X = 208;
-const HOLD_THRESHOLD_X = 232;
+const TOTAL_WIDTH = 228;
+const TRACK_WIDTH = 184;
+const ROW_HEIGHT = 34;
+const STOP_MIN_X = 17;
+const STOP_MAX_X = 167;
+const ORB_CENTER_X = 211;
+const ORB_RADIUS = 15;
+const THUMB_RADIUS = 14.2;
+const ENGAGE_ZONE_X = 172;
+const HOLD_THRESHOLD_X = 191;
 const HOLD_DURATION_MS = 550;
 
 interface StarParticle {
@@ -84,9 +84,9 @@ function createStarfield(count: number): StarParticle[] {
   for (let i = 0; i < count; i++) {
     stars.push({
       x: next() * TRACK_WIDTH,
-      y: 4 + next() * (ROW_HEIGHT - 8),
-      r: 0.75 + next() * 1.45,
-      speed: 5 + next() * 14,
+      y: 3 + next() * (ROW_HEIGHT - 6),
+      r: 0.6 + next() * 1.15,
+      speed: 4.5 + next() * 12,
       phase: next() * Math.PI * 2,
       twinkleSpeed: 1.5 + next() * 3.2,
       tint: tints[i % tints.length]!,
@@ -253,7 +253,7 @@ export function AstraCosmicSlider({
     if (!ctx2d) return;
 
     if (!starsRef.current) {
-      starsRef.current = createStarfield(56);
+      starsRef.current = createStarfield(42);
     }
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -436,14 +436,14 @@ export function AstraCosmicSlider({
   };
 
   // Compute liquid thumb position & blue fill width
-  const blueFillWidth = Math.max(ROW_HEIGHT, Math.min(TRACK_WIDTH, currentX + THUMB_RADIUS + 3));
+  const blueFillWidth = Math.max(ROW_HEIGHT, Math.min(TRACK_WIDTH, currentX + THUMB_RADIUS + 2.5));
   const isOrbViolet = phase === 'holding' || phase === 'persistent';
-  const ringCircumference = 2 * Math.PI * 19.5;
+  const ringCircumference = 2 * Math.PI * 15;
   const ringOffset = ringCircumference * (1 - holdProgress);
 
   // Subtle stretch bridge circle between track edge and orb when in metaball overlap range
-  const bridgeProximity = Math.max(0, Math.min(1, 1 - Math.abs(currentX - 230) / 34));
-  const thumbRadius = phase === 'persistent' && !isDragging ? ORB_RADIUS - 1 : THUMB_RADIUS;
+  const bridgeProximity = Math.max(0, Math.min(1, 1 - Math.abs(currentX - 189) / 26));
+  const thumbRadius = phase === 'persistent' && !isDragging ? ORB_RADIUS - 0.8 : THUMB_RADIUS;
 
   return (
     <div
@@ -523,7 +523,7 @@ export function AstraCosmicSlider({
       >
         <defs>
           <filter id={gooFilterId} x="-20%" y="-50%" width="140%" height="200%">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="6.2" result="blur" />
+            <feGaussianBlur in="SourceGraphic" stdDeviation="4.8" result="blur" />
             <feColorMatrix
               in="blur"
               mode="matrix"
@@ -543,8 +543,8 @@ export function AstraCosmicSlider({
             <ellipse
               cx={(currentX + ORB_CENTER_X) / 2}
               cy={ROW_HEIGHT / 2}
-              rx={11 * bridgeProximity}
-              ry={9.5 * bridgeProximity}
+              rx={8.5 * bridgeProximity}
+              ry={7.2 * bridgeProximity}
               fill="#ffffff"
             />
           )}
@@ -575,18 +575,18 @@ export function AstraCosmicSlider({
       >
         {/* Circular Hold-to-Engage Progress Ring */}
         {holdProgress > 0.01 && (
-          <svg className="dsh-astra-hold-ring" viewBox="0 0 44 44" aria-hidden>
+          <svg className="dsh-astra-hold-ring" viewBox="0 0 34 34" aria-hidden>
             <circle
-              cx="22"
-              cy="22"
-              r="19.5"
+              cx="17"
+              cy="17"
+              r="15"
               fill="none"
               stroke="#8b5cf6"
-              strokeWidth="2.5"
+              strokeWidth="2.2"
               strokeLinecap="round"
               strokeDasharray={ringCircumference}
               strokeDashoffset={ringOffset}
-              transform="rotate(-90 22 22)"
+              transform="rotate(-90 17 17)"
             />
           </svg>
         )}

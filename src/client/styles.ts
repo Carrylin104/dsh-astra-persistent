@@ -160,13 +160,13 @@ export const PERSISTENT_MODE_CSS = `
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 26px;
-  padding: 0 9px;
-  border-radius: var(--dsw-radius-sm, 7px);
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--dsw-radius-sm, 6px);
   border: 1px solid transparent;
   background: var(--dsw-alias-bg-module-platform, var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.06)));
   color: var(--dsw-alias-state-business-primary, #4d6bfe);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1;
   font-family: inherit;
@@ -259,22 +259,22 @@ export const PERSISTENT_MODE_CSS = `
 }
 
 /* =========================================================================
- * GPT-6.3 Astra Cosmic Metaball Popover Card (100% Theme-Following)
+ * GPT-6.3 Astra Cosmic Metaball Popover Card (100% Theme-Following, Compact)
  * ========================================================================= */
 .dsh-astra-card {
   position: fixed;
   z-index: 9999;
-  width: 312px;
+  width: 252px;
   max-width: calc(100vw - 24px);
-  border-radius: 18px;
+  border-radius: 14px;
   border: 1px solid var(--dsw-alias-border-inverted, var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.1)));
   background: linear-gradient(var(--dsw-specific-menu, var(--dsw-alias-bg-base, #ffffff)), var(--dsw-specific-menu, var(--dsw-alias-bg-base, #ffffff))), var(--dsw-alias-bg-base, #ffffff);
   backdrop-filter: var(--dsw-menu-backdrop-filter, blur(18px));
   -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter, blur(18px));
   color: var(--dsw-alias-label-primary, #111827);
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
-  box-shadow: var(--dsw-elevation-prominent, var(--dsw-shadow-lv3, 0 14px 36px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08)));
-  padding: 13px 16px 15px;
+  box-shadow: var(--dsw-elevation-prominent, var(--dsw-shadow-lv3, 0 12px 28px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.08)));
+  padding: 10px 12px 11px;
   box-sizing: border-box;
   font-family: inherit;
   animation: dsh-astra-pop 0.16s cubic-bezier(0.2, 0.9, 0.2, 1);
@@ -284,15 +284,15 @@ export const PERSISTENT_MODE_CSS = `
 .dsh-astra-card--cosmic {
   border-color: rgba(124, 58, 237, 0.36);
   box-shadow:
-    var(--dsw-elevation-prominent, 0 14px 36px rgba(15, 23, 42, 0.16)),
-    0 0 24px rgba(124, 58, 237, 0.16);
+    var(--dsw-elevation-prominent, 0 12px 28px rgba(15, 23, 42, 0.16)),
+    0 0 20px rgba(124, 58, 237, 0.16);
 }
 
 .dark .dsh-astra-card--cosmic {
   border-color: rgba(167, 139, 250, 0.38);
   box-shadow:
-    0 18px 44px rgba(0, 0, 0, 0.52),
-    0 0 28px rgba(139, 92, 246, 0.22),
+    0 14px 34px rgba(0, 0, 0, 0.48),
+    0 0 22px rgba(139, 92, 246, 0.22),
     inset 0 1px 0 rgba(216, 180, 254, 0.14);
 }
 
@@ -309,18 +309,18 @@ export const PERSISTENT_MODE_CSS = `
 
 .dsh-astra-header {
   display: grid;
-  grid-template-columns: 28px 1fr 28px;
+  grid-template-columns: 24px 1fr 24px;
   align-items: start;
-  gap: 6px;
-  margin-bottom: 13px;
+  gap: 4px;
+  margin-bottom: 8px;
 }
 
 .dsh-astra-icon-btn {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: var(--dsw-alias-label-secondary, #6b7280);
   display: inline-flex;
@@ -355,15 +355,15 @@ export const PERSISTENT_MODE_CSS = `
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
+  min-height: 32px;
   text-align: center;
   min-width: 0;
 }
 
 .dsh-astra-title {
-  font-size: 15.5px;
+  font-size: 13.5px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.2;
   letter-spacing: -0.01em;
   color: var(--dsw-alias-state-business-primary, #3b82f6);
   transition: color 0.2s ease;
@@ -382,9 +382,9 @@ export const PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-subtitle {
-  margin-top: 3px;
-  font-size: 12.5px;
-  line-height: 1.3;
+  margin-top: 1px;
+  font-size: 11px;
+  line-height: 1.25;
   color: var(--dsw-alias-label-secondary, #6b7280);
   white-space: nowrap;
   overflow: hidden;
@@ -429,13 +429,13 @@ export const PERSISTENT_MODE_CSS = `
 .dsh-astra-slider-wrap {
   display: flex;
   justify-content: center;
-  padding: 2px 0;
+  padding: 1px 0;
 }
 
 .dsh-astra-slider-row {
   position: relative;
-  width: 280px;
-  height: 44px;
+  width: 228px;
+  height: 34px;
   user-select: none;
   touch-action: none;
   cursor: grab;
@@ -469,8 +469,8 @@ export const PERSISTENT_MODE_CSS = `
   position: absolute;
   left: 0;
   top: 0;
-  width: 224px;
-  height: 44px;
+  width: 184px;
+  height: 34px;
   corner-shape: round;
   border-radius: 999px;
   background: var(--dsw-alias-bg-module-platform, #e6e8ee);
@@ -490,10 +490,10 @@ export const PERSISTENT_MODE_CSS = `
 /* Circular socket behind ∞ orb so the white orb reads crisply on Light Mode cards */
 .dsh-astra-orb-well {
   position: absolute;
-  left: 236px;
+  left: 194px;
   top: 0;
-  width: 44px;
-  height: 44px;
+  width: 34px;
+  height: 34px;
   corner-shape: round;
   border-radius: 999px;
   background: var(--dsw-alias-bg-module-platform, #e6e8ee);
@@ -513,7 +513,7 @@ export const PERSISTENT_MODE_CSS = `
 
 .dsh-astra-orb-well--violet {
   box-shadow:
-    0 0 12px rgba(124, 58, 237, 0.28),
+    0 0 10px rgba(124, 58, 237, 0.28),
     inset 0 0 0 1.5px rgba(139, 92, 246, 0.42);
 }
 
@@ -549,7 +549,7 @@ export const PERSISTENT_MODE_CSS = `
 .dsh-astra-cosmic-fill--latched {
   background: linear-gradient(90deg, #3b1e73 0%, #5731a6 50%, #44227d 100%);
   box-shadow:
-    inset 0 0 16px rgba(167, 139, 250, 0.32),
+    inset 0 0 14px rgba(167, 139, 250, 0.32),
     inset 0 0 0 1px rgba(196, 181, 253, 0.24);
 }
 
@@ -557,8 +557,8 @@ export const PERSISTENT_MODE_CSS = `
   position: absolute;
   left: 0;
   top: 0;
-  width: 224px;
-  height: 44px;
+  width: 184px;
+  height: 34px;
   pointer-events: none;
   transition: opacity 0.22s ease;
 }
@@ -573,8 +573,8 @@ export const PERSISTENT_MODE_CSS = `
 .dsh-astra-dot {
   position: absolute;
   top: 50%;
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
   corner-shape: round;
   border-radius: 999px;
   transform: translate(-50%, -50%);
@@ -593,15 +593,15 @@ export const PERSISTENT_MODE_CSS = `
   position: absolute;
   left: 0;
   top: 0;
-  width: 280px;
-  height: 44px;
+  width: 228px;
+  height: 34px;
   pointer-events: none;
   overflow: visible;
-  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.18)) drop-shadow(0 0 1px rgba(15, 23, 42, 0.16));
+  filter: drop-shadow(0 1.5px 3.5px rgba(15, 23, 42, 0.18)) drop-shadow(0 0 1px rgba(15, 23, 42, 0.16));
 }
 
 .dark .dsh-astra-goo-svg {
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.36));
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.36));
 }
 
 .dsh-astra-thumb-smooth {
@@ -611,10 +611,10 @@ export const PERSISTENT_MODE_CSS = `
 /* Crisp Unfiltered ∞ Orb Foreground */
 .dsh-astra-orb-hit {
   position: absolute;
-  left: 236px;
+  left: 194px;
   top: 0;
-  width: 44px;
-  height: 44px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: none;
   corner-shape: round;
@@ -633,16 +633,16 @@ export const PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-orb-icon {
-  width: 21px;
-  height: 21px;
+  width: 16px;
+  height: 16px;
   display: block;
 }
 
 .dsh-astra-hold-ring {
   position: absolute;
   inset: 0;
-  width: 44px;
-  height: 44px;
+  width: 34px;
+  height: 34px;
   pointer-events: none;
 }
 
@@ -650,19 +650,19 @@ export const PERSISTENT_MODE_CSS = `
 .dsh-astra-active-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 12px;
+  gap: 5px;
+  margin-top: 9px;
   flex-wrap: wrap;
 }
 
 .dsh-astra-chip-btn {
-  height: 26px;
-  padding: 0 9px;
+  height: 23px;
+  padding: 0 8px;
   border-radius: 999px;
   border: 1px solid var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.12));
   background: var(--dsw-alias-bg-module-platform, rgba(15, 23, 42, 0.04));
   color: var(--dsw-alias-label-primary, #1f2937);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
@@ -696,12 +696,12 @@ export const PERSISTENT_MODE_CSS = `
 
 /* Collapsible Model & Budget Drawers inside Astra Card */
 .dsh-astra-drawer {
-  margin-top: 12px;
-  padding-top: 12px;
+  margin-top: 9px;
+  padding-top: 9px;
   border-top: 1px solid var(--dsw-alias-border-l1, rgba(15, 23, 42, 0.09));
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .dsh-astra-drawer-title {
@@ -806,16 +806,16 @@ export const PERSISTENT_MODE_CSS = `
 .dsh-astra-presets {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 5px;
+  gap: 4px;
 }
 
 .dsh-astra-preset-btn {
-  height: 26px;
-  border-radius: 7px;
+  height: 24px;
+  border-radius: 6px;
   border: 1px solid var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.12));
   background: var(--dsw-alias-bg-module-platform, rgba(15, 23, 42, 0.04));
   color: var(--dsw-alias-label-primary, #1f2937);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
@@ -853,44 +853,44 @@ export const PERSISTENT_MODE_CSS = `
 .dsh-astra-input {
   width: 100%;
   box-sizing: border-box;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: 7px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 6px;
   border: 1px solid var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.14));
   background: var(--dsw-alias-bg-module-platform, rgba(15, 23, 42, 0.04));
   color: var(--dsw-alias-label-primary, #111827);
-  font-size: 12px;
+  font-size: 11.5px;
   font-family: inherit;
 }
 
 .dsh-astra-check {
   display: flex;
   align-items: flex-start;
-  gap: 7px;
-  font-size: 11.5px;
+  gap: 6px;
+  font-size: 11px;
   color: var(--dsw-alias-label-primary, #374151);
   cursor: pointer;
 }
 
 .dsh-astra-check-hint {
   display: block;
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--dsw-alias-label-tertiary, #6b7280);
   margin-top: 2px;
 }
 
 .dsh-astra-cta {
   width: 100%;
-  height: 32px;
+  height: 28px;
   border: none;
-  border-radius: 9px;
+  border-radius: 8px;
   background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 52%, #a855f7 100%);
   color: #ffffff;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(139, 92, 246, 0.35);
+  box-shadow: 0 3px 12px rgba(139, 92, 246, 0.32);
   transition: opacity 0.14s ease, transform 0.12s ease;
 }
 

@@ -154,9 +154,9 @@ export function PersistentTogglePill({
       const el = triggerRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const popWidth = 312;
+      const popWidth = 252;
       const left = Math.max(12, Math.min(window.innerWidth - popWidth - 12, rect.right - popWidth));
-      const bottom = Math.max(12, window.innerHeight - rect.top + 10);
+      const bottom = Math.max(12, window.innerHeight - rect.top + 8);
       setCoords(prev => (Math.abs(prev.bottom - bottom) < 0.5 && Math.abs(prev.left - left) < 0.5 ? prev : { bottom, left }));
     };
     syncPosition();
@@ -471,7 +471,7 @@ export function PersistentTogglePill({
               onClick={() => setDrawerMode(m => (m === 'tune' ? 'none' : 'tune'))}
             >
               {/* Crisp lightning icon matching video left corner */}
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden>
                 <path
                   d="M13 2.5L4.5 13.5h6.5l-1 8L19.5 10.5H13l0-8Z"
                   stroke="currentColor"
@@ -525,7 +525,7 @@ export function PersistentTogglePill({
               onClick={handleResetOrExtend}
             >
               {/* Crisp circular reset/loop icon matching video right corner */}
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden>
                 <path
                   d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 4v4.5h-4.5"
                   stroke="currentColor"
