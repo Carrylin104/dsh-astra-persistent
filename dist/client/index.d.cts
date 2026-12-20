@@ -295,7 +295,7 @@ interface SessionModelBridge {
         reasoningEffort?: string;
     }): Promise<boolean>;
 }
-declare function formatEffortLabel(effortId: string, locale: PersistentLocale, rawLabel?: string): string;
+declare function formatEffortLabel(effortId: string, _locale?: PersistentLocale, rawLabel?: string): string;
 declare function inferMainstreamEfforts(modelId: string, locale: PersistentLocale): {
     efforts: ModelEffortOption[];
     defaultEffort?: string;

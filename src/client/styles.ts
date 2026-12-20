@@ -92,7 +92,7 @@ export const PERSISTENT_MODE_CSS = `
 .dsh-astra-seat {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
   position: relative;
 }
@@ -102,16 +102,17 @@ export const PERSISTENT_MODE_CSS = `
   align-items: center;
   gap: 4px;
   min-width: 0;
-  max-width: 260px;
-  height: 28px;
-  padding: 0 6px 0 8px;
+  max-width: 240px;
+  height: 26px;
+  padding: 0 7px;
   border: none;
-  border-radius: var(--dsw-radius-sm, 7px);
+  border-radius: var(--dsw-radius-sm, 6px);
   background: transparent;
   color: var(--dsw-alias-label-secondary, #525866);
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 450;
   line-height: 20px;
+  letter-spacing: -0.01em;
   font-family: inherit;
   cursor: pointer;
   outline: none;
@@ -164,10 +165,11 @@ export const PERSISTENT_MODE_CSS = `
   padding: 0 8px;
   border-radius: var(--dsw-radius-sm, 6px);
   border: 1px solid transparent;
-  background: var(--dsw-alias-bg-module-platform, var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.06)));
+  background: rgba(77, 107, 254, 0.09);
   color: var(--dsw-alias-state-business-primary, #4d6bfe);
   font-size: 12px;
   font-weight: 500;
+  letter-spacing: -0.01em;
   line-height: 1;
   font-family: inherit;
   cursor: pointer;
@@ -179,7 +181,41 @@ export const PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-effort-pill:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(77, 107, 254, 0.12));
+  background: rgba(77, 107, 254, 0.15);
+}
+
+.dsh-astra-effort-pill[data-effort-tier="off"],
+.dsh-astra-effort-pill[data-effort-tier="none"] {
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
+}
+
+.dsh-astra-effort-pill[data-effort-tier="off"]:hover:not(:disabled),
+.dsh-astra-effort-pill[data-effort-tier="none"]:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+  color: var(--dsw-alias-label-secondary, #525866);
+}
+
+.dsh-astra-effort-pill[data-effort-tier="minimal"],
+.dsh-astra-effort-pill[data-effort-tier="low"] {
+  background: rgba(91, 124, 250, 0.08);
+  color: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4d6bfe) 78%, var(--dsw-alias-label-secondary, #64748b));
+}
+
+.dsh-astra-effort-pill[data-effort-tier="medium"] {
+  background: rgba(77, 107, 254, 0.1);
+  color: var(--dsw-alias-state-business-primary, #4d6bfe);
+}
+
+.dsh-astra-effort-pill[data-effort-tier="high"] {
+  background: rgba(67, 97, 238, 0.12);
+  color: var(--dsw-alias-state-business-primary, #4361ee);
+}
+
+.dsh-astra-effort-pill[data-effort-tier="xhigh"],
+.dsh-astra-effort-pill[data-effort-tier="max"] {
+  background: rgba(99, 102, 241, 0.14);
+  color: color-mix(in srgb, #6366f1 84%, var(--dsw-alias-label-primary, #111827));
 }
 
 .dsh-astra-effort-pill:focus-visible {
@@ -192,7 +228,12 @@ export const PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-effort-pill--neutral {
+  background: transparent;
   color: var(--dsw-alias-label-secondary, #525866);
+}
+
+.dsh-astra-effort-pill--neutral:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
 }
 
 .dsh-astra-effort-pill--active {

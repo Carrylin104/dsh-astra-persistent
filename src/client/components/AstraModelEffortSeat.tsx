@@ -74,8 +74,8 @@ export function AstraModelEffortSeat({
 
   const t = useCallback(
     (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
-      translate(locale, key, params),
-    [locale],
+      translate('en', key, params),
+    [],
   );
 
   // Warm the model catalog as soon as the seat mounts so model name & effort pill appear immediately
@@ -218,7 +218,7 @@ export function AstraModelEffortSeat({
                         <span className="dsh-astra-model-meta">
                           {item.efforts.length > 0 && (
                             <span className="dsh-astra-model-tiers">
-                              {item.efforts.length} {locale === 'zh' ? '档' : 'tiers'}
+                              {item.efforts.length} tiers
                             </span>
                           )}
                           {isSelected && (
@@ -279,22 +279,6 @@ export function AstraModelEffortSeat({
               <path d="M2.3 8c0 1.1 2.3 2 5.2 2s5.2-.9 5.2-2" stroke="currentColor" />
             </svg>
             <span className="dsh-astra-model-text">{modelLabel}</span>
-            <svg
-              className={`dsh-astra-model-chevron${modelMenuOpen ? ' dsh-astra-model-chevron--open' : ''}`}
-              viewBox="0 0 14 14"
-              width="13"
-              height="13"
-              fill="none"
-              aria-hidden
-            >
-              <path
-                d="M3.2 5.2L7 9l3.8-3.8"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
           </button>
           {modelMenuPortal}
         </>
@@ -303,7 +287,7 @@ export function AstraModelEffortSeat({
       <PersistentTogglePill
         sessionId={sessionId}
         store={store}
-        locale={locale}
+        locale="en"
         modelBridge={modelBridge}
         variant="effort-pill"
         disabled={locked}

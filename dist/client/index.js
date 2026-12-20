@@ -1596,6 +1596,229 @@ function isTerminalPersistentStatus(status) {
   return status === "completed" || status === "stopped_budget" || status === "stopped_circuit_breaker" || status === "stopped_user";
 }
 
+// src/client/model-efforts.ts
+var MAINSTREAM_FALLBACK_PROFILES = [
+  // OpenAI GPT-6.3 / 6.2 / 6.1 / 6 / 5.x / o-series
+  { pattern: /\bgpt-6\.3\b/i, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium" },
+  { pattern: /\bgpt-6\.[12]\b|\bgpt-6-(?:astra|sol|luna)\b/i, efforts: ["off", "low", "medium", "high", "xhigh", "max"], defaultEffort: "medium" },
+  { pattern: /\bgpt-5\.[456]\b|\bo[34](?:-|$)/i, efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" },
+  // Anthropic Claude 5.5 / 5 / 4.x
+  { pattern: /\bclaude-(?:opus|sonnet|haiku)-5\.5\b|\b(?:fable|mythos)-5\.2\b/i, efforts: ["off", "low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
+  { pattern: /\bclaude-(?:opus|sonnet|haiku)-(?:5|4\.[678])\b/i, efforts: ["off", "low", "medium", "high", "max"], defaultEffort: "high" },
+  // DeepSeek V4.1 / V4 / R1 / Reasoner
+  { pattern: /\bdeepseek-v4(?:\.1)?\b|\bdeepseek-(?:pro|flash)\b/i, efforts: ["off", "low", "high", "max"], defaultEffort: "high" },
+  { pattern: /\bdeepseek-(?:r1|reasoner)\b/i, efforts: ["low", "medium", "high"], defaultEffort: "high" },
+  // Google Gemini 4 / 3.x / 2.5
+  { pattern: /\bgemini-4-(?:hydrogen|neon)\b/i, efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high" },
+  { pattern: /\bgemini-(?:4-(?:carbon|argon)|3\.[15678]|2\.5)\b/i, efforts: ["minimal", "low", "medium", "high"], defaultEffort: "medium" },
+  // Qwen 4 / 3.x
+  { pattern: /\bqwen-?4\b/i, efforts: ["off", "low", "high", "xhigh"], defaultEffort: "high" },
+  { pattern: /\bqwen-?3(?:\.[578])?\b/i, efforts: ["off", "low", "medium", "high"], defaultEffort: "medium" },
+  // Kimi K3 / K2.x
+  { pattern: /\bkimi-k3(?:\.1)?\b|\bk3(?:-\d+k)?\b/i, efforts: ["off", "low", "high", "max"], defaultEffort: "high" },
+  { pattern: /\bkimi-k2(?:\.[5678])?\b/i, efforts: ["off", "high"], defaultEffort: "high" },
+  // Zhipu GLM 5.x
+  { pattern: /\bglm-5\.[34]\b/i, efforts: ["low", "high", "max"], defaultEffort: "high" },
+  { pattern: /\bglm-5(?:\.[12])?\b/i, efforts: ["off", "high", "max"], defaultEffort: "high" },
+  // xAI Grok 4.x
+  { pattern: /\bgrok-4\.[67]\b/i, efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high" },
+  { pattern: /\bgrok-4\.[35]\b/i, efforts: ["off", "low", "medium", "high"], defaultEffort: "medium" },
+  // MiniMax M4 / M3.1, StepFun Step 5, Ant Ring/Ling, Doubao Seed, Hunyuan, Mistral
+  { pattern: /\bminimax-m4\b|\bm3\.1-flash\b/i, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
+  { pattern: /\bstep-5\b/i, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium" },
+  { pattern: /\bring-2\.6\b/i, efforts: ["high", "xhigh"], defaultEffort: "high" },
+  { pattern: /\bdoubao-seed-2\.1\b/i, efforts: ["off", "low", "medium", "high"], defaultEffort: "medium" },
+  { pattern: /\bhy4\b|\bhunyuan-?4\b/i, efforts: ["off", "high"], defaultEffort: "high" },
+  { pattern: /\bmistral-large-4\b/i, efforts: ["low", "medium", "high"], defaultEffort: "medium" }
+];
+var ENGLISH_EFFORT_LABELS = {
+  off: "Off",
+  none: "Off",
+  minimal: "Minimal",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra High",
+  max: "Max"
+};
+var COMPACT_EFFORT_LABELS = {
+  off: "Off",
+  none: "Off",
+  minimal: "Min",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "XHigh",
+  max: "Max"
+};
+function formatEffortLabel(effortId, _locale, rawLabel) {
+  const normalized = effortId.trim().toLowerCase();
+  const mapped = ENGLISH_EFFORT_LABELS[normalized];
+  if (mapped) return mapped;
+  if (rawLabel && rawLabel.trim().length > 0) return rawLabel.trim();
+  return effortId;
+}
+function formatCompactEffortLabel(effortId, fallback) {
+  const normalized = effortId.trim().toLowerCase();
+  return COMPACT_EFFORT_LABELS[normalized] ?? fallback ?? formatEffortLabel(effortId);
+}
+function inferMainstreamEfforts(modelId, locale) {
+  try {
+    const rule = modelRule({}, { id: modelId });
+    if (rule && rule.efforts && typeof rule.efforts === "object") {
+      const levels = levelsFromEfforts(rule.efforts);
+      if (levels.length > 0) {
+        const defaultEffort = levels.includes("medium") ? "medium" : levels.includes("high") ? "high" : levels[Math.floor(levels.length / 2)];
+        return {
+          efforts: levels.map((id) => ({
+            id,
+            label: formatEffortLabel(id, locale)
+          })),
+          defaultEffort
+        };
+      }
+    }
+  } catch {
+  }
+  const match = MAINSTREAM_FALLBACK_PROFILES.find((profile) => profile.pattern.test(modelId));
+  if (!match) return null;
+  return {
+    efforts: match.efforts.map((id) => ({
+      id,
+      label: formatEffortLabel(id, locale)
+    })),
+    defaultEffort: match.defaultEffort
+  };
+}
+function providerRank(id) {
+  if (id === "deepseek-account") return 0;
+  if (id === "deepseek-official") return 1;
+  return 2;
+}
+var EMPTY_SNAPSHOT = {
+  available: false,
+  loading: false,
+  status: "idle",
+  error: null,
+  current: null,
+  activeChoice: null,
+  choices: []
+};
+function createSessionModelBridge(directory, available, getLocale) {
+  if (!directory || !available) {
+    return {
+      getSnapshot: () => EMPTY_SNAPSHOT,
+      subscribe: () => () => {
+      },
+      load: () => {
+      },
+      select: async () => false
+    };
+  }
+  let cachedRaw = null;
+  let cachedLocale = null;
+  let cachedKey = "";
+  let cachedSnap = EMPTY_SNAPSHOT;
+  const projectSnapshot = () => {
+    const raw = directory.store.getSnapshot();
+    const locale = getLocale();
+    if (raw === cachedRaw && locale === cachedLocale) return cachedSnap;
+    const rawGroups = Array.isArray(raw?.groups) ? raw.groups : [];
+    const orderedGroups = [...rawGroups].sort((a, b) => providerRank(a.id) - providerRank(b.id));
+    const choices = [];
+    for (const group of orderedGroups) {
+      if (!group || typeof group.id !== "string") continue;
+      const providerName = group.id === "deepseek-account" ? "DeepSeek Account" : typeof group.name === "string" && group.name.trim() ? group.name.trim() : group.id;
+      const models = Array.isArray(group.models) ? group.models : [];
+      for (const model of models) {
+        if (!model || typeof model.id !== "string") continue;
+        const modelName = typeof model.name === "string" && model.name.trim() ? model.name.trim() : model.id;
+        const rawEfforts = Array.isArray(model.reasoning?.efforts) ? model.reasoning.efforts : [];
+        let efforts;
+        let defaultEffort = model.reasoning?.defaultEffort;
+        const hasLiveReasoning = model.reasoning !== void 0 && model.reasoning !== null;
+        if (rawEfforts.length > 0) {
+          efforts = rawEfforts.filter((e) => Boolean(e && typeof e.id === "string")).map((e) => ({
+            id: e.id,
+            label: formatEffortLabel(e.id, locale, e.name ?? e.label)
+          }));
+        } else if (hasLiveReasoning) {
+          efforts = [];
+        } else {
+          const inferred = inferMainstreamEfforts(model.id, locale);
+          efforts = inferred?.efforts ?? [];
+          if (!defaultEffort && inferred?.defaultEffort) {
+            defaultEffort = inferred.defaultEffort;
+          }
+        }
+        choices.push({
+          providerId: group.id,
+          providerName,
+          modelId: model.id,
+          modelName,
+          description: typeof model.description === "string" ? model.description : void 0,
+          efforts,
+          defaultEffort,
+          hasLiveReasoning
+        });
+      }
+    }
+    const current = raw?.current && typeof raw.current.provider === "string" && typeof raw.current.model === "string" ? {
+      provider: raw.current.provider,
+      model: raw.current.model,
+      reasoningEffort: raw.current.reasoningEffort
+    } : null;
+    let activeChoice = current ? choices.find((c) => c.providerId === current.provider && c.modelId === current.model) ?? null : null;
+    if (!activeChoice && current) {
+      const inferred = inferMainstreamEfforts(current.model, locale);
+      activeChoice = {
+        providerId: current.provider,
+        providerName: current.provider,
+        modelId: current.model,
+        modelName: current.model,
+        efforts: inferred?.efforts ?? [],
+        defaultEffort: inferred?.defaultEffort,
+        hasLiveReasoning: false
+      };
+    }
+    const nextSnap = {
+      available: true,
+      loading: raw?.status === "loading" || raw?.status === "selecting",
+      status: raw?.status ?? "idle",
+      error: typeof raw?.error === "string" ? raw.error : null,
+      current,
+      retainedEffort: typeof raw?.retainedEffort === "string" ? raw.retainedEffort : void 0,
+      activeChoice,
+      choices
+    };
+    const nextKey = JSON.stringify([locale, nextSnap]);
+    cachedRaw = raw;
+    cachedLocale = locale;
+    if (nextKey === cachedKey) {
+      return cachedSnap;
+    }
+    cachedKey = nextKey;
+    cachedSnap = nextSnap;
+    return cachedSnap;
+  };
+  return {
+    getSnapshot: projectSnapshot,
+    subscribe: (listener) => directory.store.subscribe(listener),
+    load: () => {
+      void directory.load().catch(() => {
+      });
+    },
+    select: async (selection) => {
+      try {
+        const outcome = await directory.select(selection);
+        return outcome !== false && !(outcome !== null && typeof outcome === "object" && outcome.ok === false);
+      } catch {
+        return false;
+      }
+    }
+  };
+}
+
 // src/client/store.ts
 var import_react = require("react");
 function makeInactive(sessionId, config) {
@@ -2497,8 +2720,8 @@ function PersistentTogglePill({
   const triggerRef = (0, import_react3.useRef)(null);
   const popoverRef = (0, import_react3.useRef)(null);
   const t = (0, import_react3.useCallback)(
-    (key, params) => translate(locale, key, params),
-    [locale]
+    (key, params) => translate("en", key, params),
+    []
   );
   (0, import_react3.useEffect)(() => {
     if (!open) {
@@ -2732,13 +2955,9 @@ function PersistentTogglePill({
       tone: "default"
     };
   })();
-  const activeEffortLabel = (() => {
-    if (hasModelEfforts && activeChoice) {
-      const stop = sliderStops[selectedStopIndex];
-      return stop?.label;
-    }
-    return modelSnap.retainedEffort;
-  })();
+  const activeEffortStop = hasModelEfforts && activeChoice ? sliderStops[selectedStopIndex] : void 0;
+  const activeEffortId = activeEffortStop?.id?.toLowerCase();
+  const activeEffortLabel = activeEffortStop ? formatCompactEffortLabel(activeEffortStop.id, activeEffortStop.label) : modelSnap.retainedEffort ? formatCompactEffortLabel(modelSnap.retainedEffort, modelSnap.retainedEffort) : void 0;
   const isEffortPill = variant === "effort-pill";
   const pillClass = isEffortPill ? [
     "dsh-astra-effort-pill",
@@ -2949,8 +3168,7 @@ function PersistentTogglePill({
                       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-model-name", children: item.modelName }),
                       item.efforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "dsh-astra-model-tiers", children: [
                         item.efforts.length,
-                        " ",
-                        locale === "zh" ? "\u6863" : "tiers"
+                        " tiers"
                       ] })
                     ]
                   },
@@ -3077,6 +3295,7 @@ function PersistentTogglePill({
         title: triggerTitle,
         "data-persistent-toggle": true,
         "data-astra-effort-trigger": isEffortPill ? "" : void 0,
+        "data-effort-tier": isEffortPill && !active ? activeEffortId ?? "none" : void 0,
         onClick: () => setOpen((v) => !v),
         children: [
           isRunning && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-pm-dot dsh-pm-dot--pulse", "aria-hidden": true }),
@@ -3126,8 +3345,8 @@ function AstraModelEffortSeat({
   const modelMenuRef = (0, import_react4.useRef)(null);
   const searchInputRef = (0, import_react4.useRef)(null);
   const t = (0, import_react4.useCallback)(
-    (key, params) => translate(locale, key, params),
-    [locale]
+    (key, params) => translate("en", key, params),
+    []
   );
   (0, import_react4.useEffect)(() => {
     if (!modelBridge) return;
@@ -3242,8 +3461,7 @@ function AstraModelEffortSeat({
                     /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-astra-model-meta", children: [
                       item.efforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-astra-model-tiers", children: [
                         item.efforts.length,
-                        " ",
-                        locale === "zh" ? "\u6863" : "tiers"
+                        " tiers"
                       ] }),
                       isSelected && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("svg", { viewBox: "0 0 14 14", width: "13", height: "13", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                         "path",
@@ -3303,28 +3521,7 @@ function AstraModelEffortSeat({
                 ]
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-astra-model-text", children: modelLabel }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-              "svg",
-              {
-                className: `dsh-astra-model-chevron${modelMenuOpen ? " dsh-astra-model-chevron--open" : ""}`,
-                viewBox: "0 0 14 14",
-                width: "13",
-                height: "13",
-                fill: "none",
-                "aria-hidden": true,
-                children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-                  "path",
-                  {
-                    d: "M3.2 5.2L7 9l3.8-3.8",
-                    stroke: "currentColor",
-                    strokeWidth: "1.5",
-                    strokeLinecap: "round",
-                    strokeLinejoin: "round"
-                  }
-                )
-              }
-            )
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dsh-astra-model-text", children: modelLabel })
           ]
         }
       ),
@@ -3335,7 +3532,7 @@ function AstraModelEffortSeat({
       {
         sessionId,
         store,
-        locale,
+        locale: "en",
         modelBridge,
         variant: "effort-pill",
         disabled: locked,
@@ -3900,215 +4097,6 @@ function PersistentStatusDock({
   ] });
 }
 
-// src/client/model-efforts.ts
-var EFFORT_LABEL_KEYS = {
-  off: "effort.off",
-  none: "effort.off",
-  minimal: "effort.minimal",
-  low: "effort.low",
-  medium: "effort.medium",
-  high: "effort.high",
-  xhigh: "effort.xhigh",
-  max: "effort.max"
-};
-var MAINSTREAM_FALLBACK_PROFILES = [
-  // OpenAI GPT-6.3 / 6.2 / 6.1 / 6 / 5.x / o-series
-  { pattern: /\bgpt-6\.3\b/i, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium" },
-  { pattern: /\bgpt-6\.[12]\b|\bgpt-6-(?:astra|sol|luna)\b/i, efforts: ["off", "low", "medium", "high", "xhigh", "max"], defaultEffort: "medium" },
-  { pattern: /\bgpt-5\.[456]\b|\bo[34](?:-|$)/i, efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" },
-  // Anthropic Claude 5.5 / 5 / 4.x
-  { pattern: /\bclaude-(?:opus|sonnet|haiku)-5\.5\b|\b(?:fable|mythos)-5\.2\b/i, efforts: ["off", "low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
-  { pattern: /\bclaude-(?:opus|sonnet|haiku)-(?:5|4\.[678])\b/i, efforts: ["off", "low", "medium", "high", "max"], defaultEffort: "high" },
-  // DeepSeek V4.1 / V4 / R1 / Reasoner
-  { pattern: /\bdeepseek-v4(?:\.1)?\b|\bdeepseek-(?:pro|flash)\b/i, efforts: ["off", "low", "high", "max"], defaultEffort: "high" },
-  { pattern: /\bdeepseek-(?:r1|reasoner)\b/i, efforts: ["low", "medium", "high"], defaultEffort: "high" },
-  // Google Gemini 4 / 3.x / 2.5
-  { pattern: /\bgemini-4-(?:hydrogen|neon)\b/i, efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high" },
-  { pattern: /\bgemini-(?:4-(?:carbon|argon)|3\.[15678]|2\.5)\b/i, efforts: ["minimal", "low", "medium", "high"], defaultEffort: "medium" },
-  // Qwen 4 / 3.x
-  { pattern: /\bqwen-?4\b/i, efforts: ["off", "low", "high", "xhigh"], defaultEffort: "high" },
-  { pattern: /\bqwen-?3(?:\.[578])?\b/i, efforts: ["off", "low", "medium", "high"], defaultEffort: "medium" },
-  // Kimi K3 / K2.x
-  { pattern: /\bkimi-k3(?:\.1)?\b|\bk3(?:-\d+k)?\b/i, efforts: ["off", "low", "high", "max"], defaultEffort: "high" },
-  { pattern: /\bkimi-k2(?:\.[5678])?\b/i, efforts: ["off", "high"], defaultEffort: "high" },
-  // Zhipu GLM 5.x
-  { pattern: /\bglm-5\.[34]\b/i, efforts: ["low", "high", "max"], defaultEffort: "high" },
-  { pattern: /\bglm-5(?:\.[12])?\b/i, efforts: ["off", "high", "max"], defaultEffort: "high" },
-  // xAI Grok 4.x
-  { pattern: /\bgrok-4\.[67]\b/i, efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high" },
-  { pattern: /\bgrok-4\.[35]\b/i, efforts: ["off", "low", "medium", "high"], defaultEffort: "medium" },
-  // MiniMax M4 / M3.1, StepFun Step 5, Ant Ring/Ling, Doubao Seed, Hunyuan, Mistral
-  { pattern: /\bminimax-m4\b|\bm3\.1-flash\b/i, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
-  { pattern: /\bstep-5\b/i, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium" },
-  { pattern: /\bring-2\.6\b/i, efforts: ["high", "xhigh"], defaultEffort: "high" },
-  { pattern: /\bdoubao-seed-2\.1\b/i, efforts: ["off", "low", "medium", "high"], defaultEffort: "medium" },
-  { pattern: /\bhy4\b|\bhunyuan-?4\b/i, efforts: ["off", "high"], defaultEffort: "high" },
-  { pattern: /\bmistral-large-4\b/i, efforts: ["low", "medium", "high"], defaultEffort: "medium" }
-];
-function formatEffortLabel(effortId, locale, rawLabel) {
-  const normalized = effortId.trim().toLowerCase();
-  const key = EFFORT_LABEL_KEYS[normalized];
-  if (key) return translate(locale, key);
-  if (rawLabel && rawLabel.trim().length > 0) return rawLabel.trim();
-  return effortId;
-}
-function inferMainstreamEfforts(modelId, locale) {
-  try {
-    const rule = modelRule({}, { id: modelId });
-    if (rule && rule.efforts && typeof rule.efforts === "object") {
-      const levels = levelsFromEfforts(rule.efforts);
-      if (levels.length > 0) {
-        const defaultEffort = levels.includes("medium") ? "medium" : levels.includes("high") ? "high" : levels[Math.floor(levels.length / 2)];
-        return {
-          efforts: levels.map((id) => ({
-            id,
-            label: formatEffortLabel(id, locale)
-          })),
-          defaultEffort
-        };
-      }
-    }
-  } catch {
-  }
-  const match = MAINSTREAM_FALLBACK_PROFILES.find((profile) => profile.pattern.test(modelId));
-  if (!match) return null;
-  return {
-    efforts: match.efforts.map((id) => ({
-      id,
-      label: formatEffortLabel(id, locale)
-    })),
-    defaultEffort: match.defaultEffort
-  };
-}
-function providerRank(id) {
-  if (id === "deepseek-account") return 0;
-  if (id === "deepseek-official") return 1;
-  return 2;
-}
-var EMPTY_SNAPSHOT = {
-  available: false,
-  loading: false,
-  status: "idle",
-  error: null,
-  current: null,
-  activeChoice: null,
-  choices: []
-};
-function createSessionModelBridge(directory, available, getLocale) {
-  if (!directory || !available) {
-    return {
-      getSnapshot: () => EMPTY_SNAPSHOT,
-      subscribe: () => () => {
-      },
-      load: () => {
-      },
-      select: async () => false
-    };
-  }
-  let cachedRaw = null;
-  let cachedLocale = null;
-  let cachedKey = "";
-  let cachedSnap = EMPTY_SNAPSHOT;
-  const projectSnapshot = () => {
-    const raw = directory.store.getSnapshot();
-    const locale = getLocale();
-    if (raw === cachedRaw && locale === cachedLocale) return cachedSnap;
-    const rawGroups = Array.isArray(raw?.groups) ? raw.groups : [];
-    const orderedGroups = [...rawGroups].sort((a, b) => providerRank(a.id) - providerRank(b.id));
-    const choices = [];
-    for (const group of orderedGroups) {
-      if (!group || typeof group.id !== "string") continue;
-      const providerName = group.id === "deepseek-account" ? locale === "zh" ? "DeepSeek \u8D26\u53F7" : "DeepSeek Account" : typeof group.name === "string" && group.name.trim() ? group.name.trim() : group.id;
-      const models = Array.isArray(group.models) ? group.models : [];
-      for (const model of models) {
-        if (!model || typeof model.id !== "string") continue;
-        const modelName = typeof model.name === "string" && model.name.trim() ? model.name.trim() : model.id;
-        const rawEfforts = Array.isArray(model.reasoning?.efforts) ? model.reasoning.efforts : [];
-        let efforts;
-        let defaultEffort = model.reasoning?.defaultEffort;
-        const hasLiveReasoning = model.reasoning !== void 0 && model.reasoning !== null;
-        if (rawEfforts.length > 0) {
-          efforts = rawEfforts.filter((e) => Boolean(e && typeof e.id === "string")).map((e) => ({
-            id: e.id,
-            label: formatEffortLabel(e.id, locale, e.name ?? e.label)
-          }));
-        } else if (hasLiveReasoning) {
-          efforts = [];
-        } else {
-          const inferred = inferMainstreamEfforts(model.id, locale);
-          efforts = inferred?.efforts ?? [];
-          if (!defaultEffort && inferred?.defaultEffort) {
-            defaultEffort = inferred.defaultEffort;
-          }
-        }
-        choices.push({
-          providerId: group.id,
-          providerName,
-          modelId: model.id,
-          modelName,
-          description: typeof model.description === "string" ? model.description : void 0,
-          efforts,
-          defaultEffort,
-          hasLiveReasoning
-        });
-      }
-    }
-    const current = raw?.current && typeof raw.current.provider === "string" && typeof raw.current.model === "string" ? {
-      provider: raw.current.provider,
-      model: raw.current.model,
-      reasoningEffort: raw.current.reasoningEffort
-    } : null;
-    let activeChoice = current ? choices.find((c) => c.providerId === current.provider && c.modelId === current.model) ?? null : null;
-    if (!activeChoice && current) {
-      const inferred = inferMainstreamEfforts(current.model, locale);
-      activeChoice = {
-        providerId: current.provider,
-        providerName: current.provider,
-        modelId: current.model,
-        modelName: current.model,
-        efforts: inferred?.efforts ?? [],
-        defaultEffort: inferred?.defaultEffort,
-        hasLiveReasoning: false
-      };
-    }
-    const nextSnap = {
-      available: true,
-      loading: raw?.status === "loading" || raw?.status === "selecting",
-      status: raw?.status ?? "idle",
-      error: typeof raw?.error === "string" ? raw.error : null,
-      current,
-      retainedEffort: typeof raw?.retainedEffort === "string" ? raw.retainedEffort : void 0,
-      activeChoice,
-      choices
-    };
-    const nextKey = JSON.stringify([locale, nextSnap]);
-    cachedRaw = raw;
-    cachedLocale = locale;
-    if (nextKey === cachedKey) {
-      return cachedSnap;
-    }
-    cachedKey = nextKey;
-    cachedSnap = nextSnap;
-    return cachedSnap;
-  };
-  return {
-    getSnapshot: projectSnapshot,
-    subscribe: (listener) => directory.store.subscribe(listener),
-    load: () => {
-      void directory.load().catch(() => {
-      });
-    },
-    select: async (selection) => {
-      try {
-        const outcome = await directory.select(selection);
-        return outcome !== false && !(outcome !== null && typeof outcome === "object" && outcome.ok === false);
-      } catch {
-        return false;
-      }
-    }
-  };
-}
-
 // src/client/styles.ts
 var STYLE_ELEMENT_ID = "dsh-persistent-mode-styles";
 var PERSISTENT_MODE_CSS = `
@@ -4197,7 +4185,7 @@ var PERSISTENT_MODE_CSS = `
 .dsh-astra-seat {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
   position: relative;
 }
@@ -4207,16 +4195,17 @@ var PERSISTENT_MODE_CSS = `
   align-items: center;
   gap: 4px;
   min-width: 0;
-  max-width: 260px;
-  height: 28px;
-  padding: 0 6px 0 8px;
+  max-width: 240px;
+  height: 26px;
+  padding: 0 7px;
   border: none;
-  border-radius: var(--dsw-radius-sm, 7px);
+  border-radius: var(--dsw-radius-sm, 6px);
   background: transparent;
   color: var(--dsw-alias-label-secondary, #525866);
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 450;
   line-height: 20px;
+  letter-spacing: -0.01em;
   font-family: inherit;
   cursor: pointer;
   outline: none;
@@ -4269,10 +4258,11 @@ var PERSISTENT_MODE_CSS = `
   padding: 0 8px;
   border-radius: var(--dsw-radius-sm, 6px);
   border: 1px solid transparent;
-  background: var(--dsw-alias-bg-module-platform, var(--dsw-alias-interactive-bg-hover, rgba(15, 23, 42, 0.06)));
+  background: rgba(77, 107, 254, 0.09);
   color: var(--dsw-alias-state-business-primary, #4d6bfe);
   font-size: 12px;
   font-weight: 500;
+  letter-spacing: -0.01em;
   line-height: 1;
   font-family: inherit;
   cursor: pointer;
@@ -4284,7 +4274,41 @@ var PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-effort-pill:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(77, 107, 254, 0.12));
+  background: rgba(77, 107, 254, 0.15);
+}
+
+.dsh-astra-effort-pill[data-effort-tier="off"],
+.dsh-astra-effort-pill[data-effort-tier="none"] {
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary, #8e929b);
+}
+
+.dsh-astra-effort-pill[data-effort-tier="off"]:hover:not(:disabled),
+.dsh-astra-effort-pill[data-effort-tier="none"]:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+  color: var(--dsw-alias-label-secondary, #525866);
+}
+
+.dsh-astra-effort-pill[data-effort-tier="minimal"],
+.dsh-astra-effort-pill[data-effort-tier="low"] {
+  background: rgba(91, 124, 250, 0.08);
+  color: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4d6bfe) 78%, var(--dsw-alias-label-secondary, #64748b));
+}
+
+.dsh-astra-effort-pill[data-effort-tier="medium"] {
+  background: rgba(77, 107, 254, 0.1);
+  color: var(--dsw-alias-state-business-primary, #4d6bfe);
+}
+
+.dsh-astra-effort-pill[data-effort-tier="high"] {
+  background: rgba(67, 97, 238, 0.12);
+  color: var(--dsw-alias-state-business-primary, #4361ee);
+}
+
+.dsh-astra-effort-pill[data-effort-tier="xhigh"],
+.dsh-astra-effort-pill[data-effort-tier="max"] {
+  background: rgba(99, 102, 241, 0.14);
+  color: color-mix(in srgb, #6366f1 84%, var(--dsw-alias-label-primary, #111827));
 }
 
 .dsh-astra-effort-pill:focus-visible {
@@ -4297,7 +4321,12 @@ var PERSISTENT_MODE_CSS = `
 }
 
 .dsh-astra-effort-pill--neutral {
+  background: transparent;
   color: var(--dsw-alias-label-secondary, #525866);
+}
+
+.dsh-astra-effort-pill--neutral:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
 }
 
 .dsh-astra-effort-pill--active {

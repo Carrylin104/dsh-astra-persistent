@@ -13,7 +13,7 @@
 
 import { modelRule } from '../auto-reasoning/model-rules.js';
 import { levelsFromEfforts } from '../auto-reasoning/policy.js';
-import { translate, type PersistentLocale } from '../shared/i18n.ts';
+import type { PersistentLocale } from '../shared/i18n.ts';
 
 export interface ModelEffortOption {
   readonly id: string;
@@ -55,17 +55,6 @@ export interface SessionModelBridge {
 }
 
 const EFFORT_ORDER: readonly string[] = ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
-
-const EFFORT_LABEL_KEYS: Record<string, Parameters<typeof translate>[1]> = {
-  off: 'effort.off',
-  none: 'effort.off',
-  minimal: 'effort.minimal',
-  low: 'effort.low',
-  medium: 'effort.medium',
-  high: 'effort.high',
-  xhigh: 'effort.xhigh',
-  max: 'effort.max',
-};
 
 /**
  * Fallback effort profiles for mainstream model families when DSH's catalog
@@ -114,16 +103,43 @@ const MAINSTREAM_FALLBACK_PROFILES: readonly MainstreamFamilyProfile[] = [
   { pattern: /\bmistral-large-4\b/i, efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' },
 ];
 
+const ENGLISH_EFFORT_LABELS: Record<string, string> = {
+  off: 'Off',
+  none: 'Off',
+  minimal: 'Minimal',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra High',
+  max: 'Max',
+};
+
+const COMPACT_EFFORT_LABELS: Record<string, string> = {
+  off: 'Off',
+  none: 'Off',
+  minimal: 'Min',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'XHigh',
+  max: 'Max',
+};
+
 export function formatEffortLabel(
   effortId: string,
-  locale: PersistentLocale,
+  _locale?: PersistentLocale,
   rawLabel?: string,
 ): string {
   const normalized = effortId.trim().toLowerCase();
-  const key = EFFORT_LABEL_KEYS[normalized];
-  if (key) return translate(locale, key);
+  const mapped = ENGLISH_EFFORT_LABELS[normalized];
+  if (mapped) return mapped;
   if (rawLabel && rawLabel.trim().length > 0) return rawLabel.trim();
   return effortId;
+}
+
+export function formatCompactEffortLabel(effortId: string, fallback?: string): string {
+  const normalized = effortId.trim().toLowerCase();
+  return COMPACT_EFFORT_LABELS[normalized] ?? fallback ?? formatEffortLabel(effortId);
 }
 
 export function sortEffortIds(ids: readonly string[]): string[] {
@@ -257,7 +273,7 @@ export function createSessionModelBridge(
     for (const group of orderedGroups) {
       if (!group || typeof group.id !== 'string') continue;
       const providerName = group.id === 'deepseek-account'
-        ? (locale === 'zh' ? 'DeepSeek 账号' : 'DeepSeek Account')
+        ? 'DeepSeek Account'
         : (typeof group.name === 'string' && group.name.trim() ? group.name.trim() : group.id);
       const models = Array.isArray(group.models) ? group.models : [];
       for (const model of models) {

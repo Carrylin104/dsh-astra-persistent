@@ -204,7 +204,7 @@ describe('Persistent Mode Web UI components', () => {
 
     fireEvent.click(screen.getByRole('button'));
     const dialog = screen.getByRole('dialog');
-    expect(dialog.querySelector('[data-persistent-header-title]')?.textContent).toBe('中');
+    expect(dialog.querySelector('[data-persistent-header-title]')?.textContent).toBe('Medium');
     expect(dialog.querySelector('[data-persistent-subtitle]')?.textContent).toContain('GPT-6.3 Astra');
 
     // Step effort up via ArrowRight on slider
@@ -272,10 +272,10 @@ describe('Persistent Mode Web UI components', () => {
       select: async () => true,
     }, true, () => 'zh');
     expect(dsBridge.getSnapshot().activeChoice?.efforts).toEqual([
-      { id: 'off', label: '关闭' },
-      { id: 'low', label: '低' },
-      { id: 'high', label: '高' },
-      { id: 'max', label: '最高' },
+      { id: 'off', label: 'Off' },
+      { id: 'low', label: 'Low' },
+      { id: 'high', label: 'High' },
+      { id: 'max', label: 'Max' },
     ]);
 
     store.dispose();

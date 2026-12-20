@@ -29,7 +29,10 @@ import {
 } from '../../shared/duration.ts';
 import { translate, type PersistentLocale } from '../../shared/i18n.ts';
 import { isActivePersistentStatus } from '../../shared/types.ts';
-import type { SessionModelBridge } from '../model-efforts.ts';
+import {
+  formatCompactEffortLabel,
+  type SessionModelBridge,
+} from '../model-efforts.ts';
 import {
   useLiveNow,
   usePersistentConfig,
@@ -125,8 +128,8 @@ export function PersistentTogglePill({
 
   const t = useCallback(
     (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
-      translate(locale, key, params),
-    [locale],
+      translate('en', key, params),
+    [],
   );
 
   // Load model catalog when popover opens
@@ -392,13 +395,16 @@ export function PersistentTogglePill({
     };
   })();
 
-  const activeEffortLabel = (() => {
-    if (hasModelEfforts && activeChoice) {
-      const stop = sliderStops[selectedStopIndex];
-      return stop?.label;
-    }
-    return modelSnap.retainedEffort;
-  })();
+  const activeEffortStop = hasModelEfforts && activeChoice
+    ? sliderStops[selectedStopIndex]
+    : undefined;
+
+  const activeEffortId = activeEffortStop?.id?.toLowerCase();
+  const activeEffortLabel = activeEffortStop
+    ? formatCompactEffortLabel(activeEffortStop.id, activeEffortStop.label)
+    : modelSnap.retainedEffort
+      ? formatCompactEffortLabel(modelSnap.retainedEffort, modelSnap.retainedEffort)
+      : undefined;
 
   const isEffortPill = variant === 'effort-pill';
 
@@ -638,7 +644,7 @@ export function PersistentTogglePill({
                             <span className="dsh-astra-model-name">{item.modelName}</span>
                             {item.efforts.length > 0 && (
                               <span className="dsh-astra-model-tiers">
-                                {item.efforts.length} {locale === 'zh' ? '档' : 'tiers'}
+                                {item.efforts.length} tiers
                               </span>
                             )}
                           </button>
@@ -768,6 +774,7 @@ export function PersistentTogglePill({
         title={triggerTitle}
         data-persistent-toggle
         data-astra-effort-trigger={isEffortPill ? '' : undefined}
+        data-effort-tier={isEffortPill && !active ? (activeEffortId ?? 'none') : undefined}
         onClick={() => setOpen(v => !v)}
       >
         {isRunning && <span className="dsh-pm-dot dsh-pm-dot--pulse" aria-hidden />}
