@@ -301,7 +301,7 @@ export function createSessionModelBridge(
     for (const group of orderedGroups) {
       if (!group || typeof group.id !== 'string') continue;
       const providerName = group.id === 'deepseek-account'
-        ? 'DeepSeek Account'
+        ? (locale === 'zh' ? 'DeepSeek 账号' : 'DeepSeek Account')
         : (typeof group.name === 'string' && group.name.trim() ? group.name.trim() : group.id);
       const models = Array.isArray(group.models) ? group.models : [];
       for (const model of models) {

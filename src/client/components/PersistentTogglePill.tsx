@@ -130,8 +130,8 @@ export function PersistentTogglePill({
 
   const t = useCallback(
     (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
-      translate('en', key, params),
-    [],
+      translate(locale, key, params),
+    [locale],
   );
 
   // Load model catalog when popover opens
@@ -455,7 +455,9 @@ export function PersistentTogglePill({
     if (isUltraVisual && activeChoice) {
       const wireLabel = ultraWireEffort ?? 'xhigh';
       return {
-        text: `${activeChoice.modelName} · ${wireLabel} + Subagents`,
+        text: locale === 'zh'
+          ? `${activeChoice.modelName} · ${wireLabel} + 并行子代理`
+          : `${activeChoice.modelName} · ${wireLabel} + Subagents`,
         clickable: modelSnap.choices.length > 0,
         tone: 'ultra' as const,
       };
@@ -654,18 +656,18 @@ export function PersistentTogglePill({
           {/* Compact Ultra Effort Override Selector (Auto = xhigh/max, or pick any model tier) */}
           {ultraActive && ultraSelectableEfforts.length > 0 && (
             <div className="dsh-astra-ultra-bar" data-ultra-effort-picker>
-              <span className="dsh-astra-ultra-label">Effort</span>
-              <div className="dsh-astra-ultra-chips" role="radiogroup" aria-label="Ultra reasoning effort">
+              <span className="dsh-astra-ultra-label">{locale === 'zh' ? '推理档位' : 'Effort'}</span>
+              <div className="dsh-astra-ultra-chips" role="radiogroup" aria-label={locale === 'zh' ? 'Ultra 推理档位' : 'Ultra reasoning effort'}>
                 <button
                   type="button"
                   role="radio"
                   aria-checked={!customUltraEffort}
                   className={`dsh-astra-ultra-chip${!customUltraEffort ? ' dsh-astra-ultra-chip--selected' : ''}`}
-                  title="Auto: uses xhigh when available, otherwise max reasoning tier"
+                  title={locale === 'zh' ? '自动：优先 xhigh，无则使用模型最高档位' : 'Auto: uses xhigh when available, otherwise max reasoning tier'}
                   disabled={busy}
                   onClick={() => handlePickUltraEffort('auto')}
                 >
-                  Auto
+                  {locale === 'zh' ? '自动' : 'Auto'}
                 </button>
                 {ultraSelectableEfforts.map((effort) => {
                   const isSelected = customUltraEffort?.toLowerCase() === effort.id.toLowerCase();
@@ -772,7 +774,7 @@ export function PersistentTogglePill({
                             <span className="dsh-astra-model-name">{item.modelName}</span>
                             {item.efforts.length > 0 && (
                               <span className="dsh-astra-model-tiers">
-                                {item.efforts.length} tiers
+                                {item.efforts.length} {locale === 'zh' ? '档' : 'tiers'}
                               </span>
                             )}
                           </button>

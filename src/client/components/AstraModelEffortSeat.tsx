@@ -74,8 +74,8 @@ export function AstraModelEffortSeat({
 
   const t = useCallback(
     (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
-      translate('en', key, params),
-    [],
+      translate(locale, key, params),
+    [locale],
   );
 
   // Warm the model catalog as soon as the seat mounts so model name & effort pill appear immediately
@@ -218,7 +218,7 @@ export function AstraModelEffortSeat({
                         <span className="dsh-astra-model-meta">
                           {item.efforts.length > 0 && (
                             <span className="dsh-astra-model-tiers">
-                              {item.efforts.length} tiers
+                              {item.efforts.length} {locale === 'zh' ? '档' : 'tiers'}
                             </span>
                           )}
                           {isSelected && (
@@ -287,7 +287,7 @@ export function AstraModelEffortSeat({
       <PersistentTogglePill
         sessionId={sessionId}
         store={store}
-        locale="en"
+        locale={locale}
         modelBridge={modelBridge}
         variant="effort-pill"
         disabled={locked}

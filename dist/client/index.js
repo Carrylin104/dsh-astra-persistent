@@ -1749,7 +1749,7 @@ function createSessionModelBridge(directory, available, getLocale) {
     const choices = [];
     for (const group of orderedGroups) {
       if (!group || typeof group.id !== "string") continue;
-      const providerName = group.id === "deepseek-account" ? "DeepSeek Account" : typeof group.name === "string" && group.name.trim() ? group.name.trim() : group.id;
+      const providerName = group.id === "deepseek-account" ? locale === "zh" ? "DeepSeek \u8D26\u53F7" : "DeepSeek Account" : typeof group.name === "string" && group.name.trim() ? group.name.trim() : group.id;
       const models = Array.isArray(group.models) ? group.models : [];
       for (const model of models) {
         if (!model || typeof model.id !== "string") continue;
@@ -2749,8 +2749,8 @@ function PersistentTogglePill({
   const triggerRef = (0, import_react3.useRef)(null);
   const popoverRef = (0, import_react3.useRef)(null);
   const t = (0, import_react3.useCallback)(
-    (key, params) => translate("en", key, params),
-    []
+    (key, params) => translate(locale, key, params),
+    [locale]
   );
   (0, import_react3.useEffect)(() => {
     if (!open) {
@@ -3043,7 +3043,7 @@ function PersistentTogglePill({
     if (isUltraVisual && activeChoice) {
       const wireLabel = ultraWireEffort ?? "xhigh";
       return {
-        text: `${activeChoice.modelName} \xB7 ${wireLabel} + Subagents`,
+        text: locale === "zh" ? `${activeChoice.modelName} \xB7 ${wireLabel} + \u5E76\u884C\u5B50\u4EE3\u7406` : `${activeChoice.modelName} \xB7 ${wireLabel} + Subagents`,
         clickable: modelSnap.choices.length > 0,
         tone: "ultra"
       };
@@ -3202,8 +3202,8 @@ function PersistentTogglePill({
             }
           ) }),
           ultraActive && ultraSelectableEfforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-ultra-bar", "data-ultra-effort-picker": true, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-ultra-label", children: "Effort" }),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-ultra-chips", role: "radiogroup", "aria-label": "Ultra reasoning effort", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-ultra-label", children: locale === "zh" ? "\u63A8\u7406\u6863\u4F4D" : "Effort" }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-astra-ultra-chips", role: "radiogroup", "aria-label": locale === "zh" ? "Ultra \u63A8\u7406\u6863\u4F4D" : "Ultra reasoning effort", children: [
               /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                 "button",
                 {
@@ -3211,10 +3211,10 @@ function PersistentTogglePill({
                   role: "radio",
                   "aria-checked": !customUltraEffort,
                   className: `dsh-astra-ultra-chip${!customUltraEffort ? " dsh-astra-ultra-chip--selected" : ""}`,
-                  title: "Auto: uses xhigh when available, otherwise max reasoning tier",
+                  title: locale === "zh" ? "\u81EA\u52A8\uFF1A\u4F18\u5148 xhigh\uFF0C\u65E0\u5219\u4F7F\u7528\u6A21\u578B\u6700\u9AD8\u6863\u4F4D" : "Auto: uses xhigh when available, otherwise max reasoning tier",
                   disabled: busy,
                   onClick: () => handlePickUltraEffort("auto"),
-                  children: "Auto"
+                  children: locale === "zh" ? "\u81EA\u52A8" : "Auto"
                 }
               ),
               ultraSelectableEfforts.map((effort) => {
@@ -3313,7 +3313,8 @@ function PersistentTogglePill({
                       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-astra-model-name", children: item.modelName }),
                       item.efforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "dsh-astra-model-tiers", children: [
                         item.efforts.length,
-                        " tiers"
+                        " ",
+                        locale === "zh" ? "\u6863" : "tiers"
                       ] })
                     ]
                   },
@@ -3490,8 +3491,8 @@ function AstraModelEffortSeat({
   const modelMenuRef = (0, import_react4.useRef)(null);
   const searchInputRef = (0, import_react4.useRef)(null);
   const t = (0, import_react4.useCallback)(
-    (key, params) => translate("en", key, params),
-    []
+    (key, params) => translate(locale, key, params),
+    [locale]
   );
   (0, import_react4.useEffect)(() => {
     if (!modelBridge) return;
@@ -3606,7 +3607,8 @@ function AstraModelEffortSeat({
                     /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-astra-model-meta", children: [
                       item.efforts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dsh-astra-model-tiers", children: [
                         item.efforts.length,
-                        " tiers"
+                        " ",
+                        locale === "zh" ? "\u6863" : "tiers"
                       ] }),
                       isSelected && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("svg", { viewBox: "0 0 14 14", width: "13", height: "13", fill: "none", "aria-hidden": true, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                         "path",
@@ -3677,7 +3679,7 @@ function AstraModelEffortSeat({
       {
         sessionId,
         store,
-        locale: "en",
+        locale,
         modelBridge,
         variant: "effort-pill",
         disabled: locked,
