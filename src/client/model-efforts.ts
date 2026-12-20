@@ -176,8 +176,6 @@ export function inferMainstreamEfforts(
   };
 }
 
-const OFF_HIDDEN_PROVIDERS = new Set(['deepseek-account', 'deepseek-official']);
-
 function providerRank(id: string): number {
   if (id === 'deepseek-account') return 0;
   if (id === 'deepseek-official') return 1;
@@ -274,10 +272,8 @@ export function createSessionModelBridge(
         const hasLiveReasoning = model.reasoning !== undefined && model.reasoning !== null;
 
         if (rawEfforts.length > 0) {
-          const hidesOff = OFF_HIDDEN_PROVIDERS.has(group.id);
           efforts = rawEfforts
             .filter((e): e is { id: string; name?: string; label?: string } => Boolean(e && typeof e.id === 'string'))
-            .filter((e) => !hidesOff || e.id !== 'off' || e.id === defaultEffort)
             .map((e) => ({
               id: e.id,
               label: formatEffortLabel(e.id, locale, e.name ?? e.label),

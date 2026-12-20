@@ -2605,7 +2605,7 @@ var MESSAGES = {
     "astra.orbAriaDisable": "\u6301\u7EED\u6A21\u5F0F\u5DF2\u542F\u7528\uFF0C\u5411\u5DE6\u62D6\u52A8\u6216\u70B9\u51FB\u4EE5\u5173\u95ED",
     "effort.off": "\u5173\u95ED",
     "effort.minimal": "\u6781\u4F4E",
-    "effort.low": "\u8F7B\u5EA6",
+    "effort.low": "\u4F4E",
     "effort.medium": "\u4E2D",
     "effort.high": "\u9AD8",
     "effort.xhigh": "\u6781\u9AD8",

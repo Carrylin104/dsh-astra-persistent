@@ -236,11 +236,47 @@ describe('Persistent Mode Web UI components', () => {
 
     // Verify mainstream fallback profiles cover major model families
     expect(inferMainstreamEfforts('claude-opus-5.5', 'zh')?.efforts.map(e => e.id)).toContain('xhigh');
-    expect(inferMainstreamEfforts('deepseek-v4-pro', 'zh')?.efforts.map(e => e.id)).toContain('max');
+    expect(inferMainstreamEfforts('deepseek-v4-pro', 'zh')?.efforts.map(e => e.id)).toEqual(['off', 'low', 'high', 'max']);
+    expect(inferMainstreamEfforts('deepseek-flash', 'zh')?.efforts.map(e => e.id)).toEqual(['off', 'low', 'high', 'max']);
     expect(inferMainstreamEfforts('gemini-4-neon', 'zh')?.efforts.map(e => e.id)).toContain('xhigh');
     expect(inferMainstreamEfforts('qwen4-max', 'zh')?.efforts.map(e => e.id)).toContain('xhigh');
     expect(inferMainstreamEfforts('glm-5.4', 'zh')?.efforts.map(e => e.id)).toContain('max');
     expect(inferMainstreamEfforts('grok-4.7', 'zh')?.efforts.map(e => e.id)).toContain('xhigh');
+
+    // Verify deepseek-account / deepseek-official preserve all 4 efforts including `off`
+    const dsBridge = createSessionModelBridge({
+      store: {
+        getSnapshot: () => ({
+          status: 'ready',
+          current: { provider: 'deepseek-account', model: 'deepseek-v4.1-flash', reasoningEffort: 'high' },
+          groups: [
+            {
+              id: 'deepseek-account',
+              name: 'DeepSeek',
+              models: [
+                {
+                  id: 'deepseek-v4.1-flash',
+                  name: 'DeepSeek V4.1 Flash',
+                  reasoning: {
+                    defaultEffort: 'high',
+                    efforts: [{ id: 'off' }, { id: 'low' }, { id: 'high' }, { id: 'max' }],
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+        subscribe: () => () => {},
+      },
+      load: async () => {},
+      select: async () => true,
+    }, true, () => 'zh');
+    expect(dsBridge.getSnapshot().activeChoice?.efforts).toEqual([
+      { id: 'off', label: '关闭' },
+      { id: 'low', label: '低' },
+      { id: 'high', label: '高' },
+      { id: 'max', label: '最高' },
+    ]);
 
     store.dispose();
   });

@@ -1369,7 +1369,7 @@ var MESSAGES = {
     "astra.orbAriaDisable": "\u6301\u7EED\u6A21\u5F0F\u5DF2\u542F\u7528\uFF0C\u5411\u5DE6\u62D6\u52A8\u6216\u70B9\u51FB\u4EE5\u5173\u95ED",
     "effort.off": "\u5173\u95ED",
     "effort.minimal": "\u6781\u4F4E",
-    "effort.low": "\u8F7B\u5EA6",
+    "effort.low": "\u4F4E",
     "effort.medium": "\u4E2D",
     "effort.high": "\u9AD8",
     "effort.xhigh": "\u6781\u9AD8",
@@ -3980,7 +3980,6 @@ function inferMainstreamEfforts(modelId, locale) {
     defaultEffort: match.defaultEffort
   };
 }
-var OFF_HIDDEN_PROVIDERS = /* @__PURE__ */ new Set(["deepseek-account", "deepseek-official"]);
 function providerRank(id) {
   if (id === "deepseek-account") return 0;
   if (id === "deepseek-official") return 1;
@@ -4029,8 +4028,7 @@ function createSessionModelBridge(directory, available, getLocale) {
         let defaultEffort = model.reasoning?.defaultEffort;
         const hasLiveReasoning = model.reasoning !== void 0 && model.reasoning !== null;
         if (rawEfforts.length > 0) {
-          const hidesOff = OFF_HIDDEN_PROVIDERS.has(group.id);
-          efforts = rawEfforts.filter((e) => Boolean(e && typeof e.id === "string")).filter((e) => !hidesOff || e.id !== "off" || e.id === defaultEffort).map((e) => ({
+          efforts = rawEfforts.filter((e) => Boolean(e && typeof e.id === "string")).map((e) => ({
             id: e.id,
             label: formatEffortLabel(e.id, locale, e.name ?? e.label)
           }));

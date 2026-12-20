@@ -47,7 +47,7 @@ export const MESSAGES = {
     'astra.orbAriaDisable': '持续模式已启用，向左拖动或点击以关闭',
     'effort.off': '关闭',
     'effort.minimal': '极低',
-    'effort.low': '轻度',
+    'effort.low': '低',
     'effort.medium': '中',
     'effort.high': '高',
     'effort.xhigh': '极高',

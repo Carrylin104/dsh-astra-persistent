@@ -458,7 +458,7 @@ declare const MESSAGES: {
         readonly 'astra.orbAriaDisable': "持续模式已启用，向左拖动或点击以关闭";
         readonly 'effort.off': "关闭";
         readonly 'effort.minimal': "极低";
-        readonly 'effort.low': "轻度";
+        readonly 'effort.low': "低";
         readonly 'effort.medium': "中";
         readonly 'effort.high': "高";
         readonly 'effort.xhigh': "极高";
